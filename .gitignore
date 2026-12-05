@@ -2,3 +2,5 @@ node_modules/
 test/data/
 ref/
 *.wav
+test/ui/shots/
+test/ui/walk-results.json

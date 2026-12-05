@@ -48,6 +48,8 @@
       this.el = el; this.offs = [];
       if (ui.state.chord) { var n = normalize(ui.state.chord) || ui.state.chord; st.sym = n; st.vi = 0; delete ui.state.chord; }
       if (st.sym) detail(el, self); else library(el, self);
+      // tapping the active Chords tab while a chord is open goes back to the library
+      this.offs.push(navBack(function () { if (st.sym) { st.sym = null; view().rerender(); } }));
     },
     leave: function () {
       (this.offs || []).forEach(function (f) { try { f(); } catch (e) { } });
@@ -58,6 +60,17 @@
     rerender: function () { this.leave(); this.el.innerHTML = ''; document.getElementById('main').scrollTop = 0; this.render(this.el); }
   };
   function view() { return PA.views.chords; }
+  /* phones: a taller fretboard (bigger dots and gaps to tap) - the stylesheet scales marks inside .fbtall */
+  function narrow() { return typeof window !== 'undefined' && window.innerWidth < 600; }
+  function tall(el, o) { var n = narrow(); el.classList.toggle('fbtall', n); if (n) o.height = 420; return o; }
+  function navBack(back) {
+    function onClick(e) {
+      var a = e.target && e.target.closest ? e.target.closest('a[data-nav="chords"]') : null;
+      if (a && location.hash === '#chords' && st.sym) { e.preventDefault(); back(); }
+    }
+    document.addEventListener('click', onClick);
+    return function () { document.removeEventListener('click', onClick); };
+  }
 
   /* ------------------------------------------------------------------ library */
   function library(el, self) {
@@ -153,7 +166,7 @@
       '</div>' +
       '<div class="grid g2 chextra"><div class="card" id="ccapo"></div><div class="card" id="crel"></div></div>';
 
-    var fb = new PA.Fretboard(el.querySelector('#cfb'), { from: 0, to: 5, tuning: tuningId(), input: false, labels: 'names' });
+    var fb = new PA.Fretboard(el.querySelector('#cfb'), tall(el.querySelector('#cfb'), { from: 0, to: 5, tuning: tuningId(), input: false, labels: 'names' }));
     var status = null, checking = false;
     function cur() { return list[st.vi]; }
     function paintV() {
@@ -318,9 +331,9 @@
       '<div class="chips" id="falt" style="margin-top:8px"></div>' +
       '<div class="row" style="margin-top:12px"><button class="btn primary" id="fstrum">' + ui.icon('speaker') + 'Strum</button><button class="btn" id="fopen">Open in library</button><button class="btn ghost" id="fclear">' + ui.icon('trash') + 'Clear</button></div></div></div>';
     var fr = st.finder;
-    var fb = new PA.Fretboard(box.querySelector('#ffb'), { from: 0, to: 12, tuning: tuningId(), input: false, onTap: function (p) {
+    var fb = new PA.Fretboard(box.querySelector('#ffb'), tall(box.querySelector('#ffb'), { from: 0, to: narrow() ? 9 : 12, tuning: tuningId(), input: false, onTap: function (p) {
       var i = 6 - p.s; fr[i] = fr[i] === p.f ? -1 : p.f; paint();
-    } });
+    } }));
     var best = null;
     function paint() {
       fb.set(fr.map(function (f, i) { return f < 0 ? { s: 6 - i, f: 'x' } : { s: 6 - i, f: f, cls: 'chord' }; }));

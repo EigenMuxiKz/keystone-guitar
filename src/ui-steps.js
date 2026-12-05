@@ -18,6 +18,7 @@
   var ORD = { 1: '1st', 2: '2nd', 3: '3rd', 4: '4th', 5: '5th', 6: '6th' };
   function sName(s) { return G().stringName(s, 'standard'); }
   function stringLabel(s) { return 'string ' + s + ' (' + (s === 6 ? 'low E' : s === 1 ? 'high e' : sName(s)) + ')'; }
+  function cap(t) { return t ? t.charAt(0).toUpperCase() + t.slice(1) : t; }
   function where(p) { return stringLabel(p.s) + (p.f === 0 ? ', open' : ', fret ' + p.f); }
   function btn(label, cls, icon, attrs) { return '<button class="btn ' + (cls || '') + '"' + (attrs || '') + '>' + (icon ? ui.icon(icon) : '') + '<span>' + ui.esc(label) + '</span></button>'; }
   function setBtn(b, label, icon) { b.innerHTML = (icon ? ui.icon(icon) : '') + '<span>' + ui.esc(label) + '</span>'; }
@@ -39,21 +40,41 @@
   function demoEnd() { clearTimeout(demoTimer); demoUntil = 0; PA.input.setDemoPlaying(false); }
   steps.demoFor = demoFor;
 
-  /* fretboard sized so strings stay tappable on phones (taller drawing when the board is narrow) */
-  function fbHeight(w) { var sc = Math.max(0.2, (w || 800) / 1000); return Math.round(Math.max(210, Math.min(520, 44 + 5 * 34 / sc))); }
+  /* fretboard sized for touch: the drawing is 1000 units wide by default, which makes strings, dots and labels tiny on a
+     phone. Lesson boards use a narrower drawing on narrow screens (bigger dots and text) and a height that keeps the
+     strings ~40-44 px apart on screen. Done by rescaling the shared Fretboard geometry on this instance only. */
+  function fbDims(px) {
+    px = px || 800;
+    var W = Math.round(Math.max(420, Math.min(1000, px * 1.1))), sc = px / W;
+    var sp = (px < 600 ? 40 : 44) / sc;
+    return { W: W, H: Math.round(Math.min(560, 44 + 5 * sp)) };
+  }
+  var baseGeom = null;
+  function sizedGeom() {
+    var g = baseGeom.call(this), W2 = this.lsW || g.W;
+    if (W2 === g.W) return g;
+    var k = (W2 - g.x0 - 8) / (g.W - g.x0 - 8);
+    g.pos.forEach(function (p) { p.x = g.x0 + (p.x - g.x0) * k; });
+    g.W = W2;
+    return g;
+  }
   function makeFretboard(host, api, opts) {
     var wrap = document.createElement('div'); wrap.className = 'lfb';
     host.appendChild(wrap);
     opts = opts || {};
-    var w = wrap.clientWidth || host.clientWidth || 800;
-    opts.height = fbHeight(w);
+    var w = wrap.clientWidth || host.clientWidth || 800, d = fbDims(w);
+    opts.height = d.H;
     if (opts.tuning === undefined) opts.tuning = 'standard';
     var fb = new PA.Fretboard(wrap, opts);
+    if (!baseGeom) baseGeom = PA.Fretboard.prototype.geom;
+    fb.lsW = d.W; fb.geom = sizedGeom;
+    fb.render(); fb.paint();
     if (window.ResizeObserver) {
       var ro = new ResizeObserver(function () {
         var nw = wrap.clientWidth; if (!nw || Math.abs(nw - w) < 30) return;
-        w = nw; var h = fbHeight(nw); if (Math.abs(h - fb.o.height) < 8) return;
-        fb.o.height = h; fb.render(); fb.paint();
+        w = nw; var nd = fbDims(nw);
+        if (Math.abs(nd.H - fb.o.height) < 8 && Math.abs(nd.W - fb.lsW) < 20) return;
+        fb.o.height = nd.H; fb.lsW = nd.W; fb.render(); fb.paint();
       });
       ro.observe(wrap);
       api.cleanup(function () { ro.disconnect(); });
@@ -82,8 +103,8 @@
   steps.micBar = micBar;
 
   /* no-mic fallback: mark it yourself (counts as a self-check: at most 2 stars for the lesson) */
-  function selfCheck(api, host, label, onClick) {
-    var row = ui.el('<div class="lself"><span class="small muted">No microphone?</span>' + btn(label || 'I played it', 'lselfbtn', 'check') + '</div>');
+  function selfCheck(api, host, label, onClick, prompt) {
+    var row = ui.el('<div class="lself"><span class="small muted">' + ui.esc(prompt || 'No microphone?') + '</span>' + btn(label || 'I played it', 'lselfbtn', 'check') + '</div>');
     host.appendChild(row);
     row.querySelector('button').addEventListener('click', function () {
       if (onClick && onClick() === false) return;
@@ -122,6 +143,7 @@
       raf = requestAnimationFrame(frame);
     }
     if (o.onBeat) raf = requestAnimationFrame(frame);
+    if (ctl.startTime === undefined) setTimeout(function () { stop(true); }, 0);   // no audio here: end at once
     function stop(natural) {
       if (stopped) return; stopped = true;
       cancelAnimationFrame(raf);
@@ -199,7 +221,7 @@
         (miss.some(function (t) { return t.f > 0; }) ? 'Press right behind the fret on your fingertip.' : 'Keep your fingers off the open string.');
     }
     if (r.extra && r.extra.length) msg += (msg ? ' ' : '') + 'I also heard ' + r.extra.map(function (pc) { return T().pcName(pc); }).join(', ') + ' – check for a wrong fret or a string that should be muted.';
-    return msg || 'Not quite. Strum again and let it ring.';
+    return cap(msg) || 'Not quite. Strum again and let it ring.';
   }
 
   /* tap a chord shape on the fretboard: every played string at its fret */
@@ -223,7 +245,7 @@
       } else {
         wrong++;
         fb.flash(p.s, p.f, 'bad', 400);
-        api.setFeedback(f < 0 ? stringLabel(p.s) + ' is not played in this chord (×).' : stringLabel(p.s) + (f === 0 ? ' is played open.' : ' needs fret ' + f + '.'), 'bad');
+        api.setFeedback(cap(f < 0 ? stringLabel(p.s) + ' is not played in this chord (×).' : stringLabel(p.s) + (f === 0 ? ' is played open.' : ' needs fret ' + f + '.')), 'bad');
         if (onWrong) onWrong();
       }
     });
@@ -246,9 +268,16 @@
   function marksFor(notes, cls, labelFn) {
     return notes.map(function (n) { return { s: n.s, f: n.dead ? 'x' : n.f, cls: cls, label: labelFn ? labelFn(n) : undefined }; });
   }
+  /* fret range for marks / notes; open strings stay visible (and tappable) when a shape or line uses them */
   function rangeFor(notes, minSpan) {
-    var r = PA.Fretboard.rangeFor(notes.filter(function (n) { return !n.dead; }).map(function (n) { return { s: n.s, f: n.f }; }), minSpan || 5);
+    var pts = notes.filter(function (n) { return !n.dead && typeof n.f === 'number' && n.f >= 0; }).map(function (n) { return { s: n.s, f: n.f }; });
+    var r = PA.Fretboard.rangeFor(pts, minSpan || 5);
+    if (r.from > 0 && pts.some(function (p) { return p.f === 0; })) r = { from: 0, to: Math.max(r.to, minSpan || 5) };
     return r;
+  }
+  function voicingRange(vs, minSpan) {
+    var m = []; vs.forEach(function (v) { if (v) m = m.concat(PA.Fretboard.voicingMarks(v)); });
+    return rangeFor(m, minSpan);
   }
   function tempoPill(bpm, ts) { return '<span class="pill lstempo" title="Tempo">♩ = ' + (bpm || 80) + (ts && (ts[0] !== 4 || ts[1] !== 4) ? ' · ' + ts[0] + '/' + ts[1] : '') + '</span>'; }
 
@@ -307,7 +336,7 @@
     var tv = tabBox(el, sc, {});
     var allNotes = sc.notes.slice();
     var firstV = events.length && events[0].v;
-    var range = firstV ? PA.Fretboard.rangeFor(PA.Fretboard.voicingMarks(firstV), 4) : rangeFor(allNotes, 4);
+    var range = firstV ? voicingRange(events.map(function (e) { return e.v; }), 4) : rangeFor(allNotes, 4);
     var fb = makeFretboard(el, api, { from: range.from, to: range.to, input: false });
     if (firstV) fb.set(PA.Fretboard.voicingMarks(firstV, 'chord'));
     var cur = null, b = top.querySelector('button');
@@ -480,7 +509,7 @@
       sfb.innerHTML = stringRow(v, st);
     }
     paint();
-    var r = PA.Fretboard.rangeFor(PA.Fretboard.voicingMarks(v), 5);
+    var r = voicingRange([v], 5);
     var fb = makeFretboard(el, api, { from: r.from, to: r.to });
     var tapHelp = ui.el('<p class="small muted ltaphelp">Tap each dot on the fretboard, open strings too, to build the shape.</p>');
     el.appendChild(tapHelp);
@@ -537,8 +566,7 @@
     el.appendChild(selfRow);
     function cur() { return seq[k % seq.length]; }
     function nxt() { return seq[(k + 1) % seq.length]; }
-    var allMarks = []; seq.forEach(function (c) { if (vs[c]) allMarks = allMarks.concat(PA.Fretboard.voicingMarks(vs[c])); });
-    var rg = PA.Fretboard.rangeFor(allMarks, 5); fb.setRange(rg.from, rg.to);
+    var rg = voicingRange(seq.map(function (c) { return vs[c]; }), 5); fb.setRange(rg.from, rg.to);
     function paint() {
       var c = cur(), n = nxt();
       box.querySelector('.lchgnow .lcdwrap').innerHTML = vs[c] ? ui.chordDiagram(vs[c], { size: 150, names: true }) : '';
@@ -748,6 +776,22 @@
     return out;
   }
 
+  /* Space taps along (or starts). Focus moves to the big tap button when a run starts, so a Space press never
+     re-activates the Start / Stop button under the keyboard focus. */
+  function focusTap(box) { var tb = box.querySelector('.tapbtn'); try { tb.focus({ preventScroll: true }); } catch (e) { } }
+  function spaceKey(api, tapB, run, startB) {
+    function ok(e) { return e.code === 'Space' && (e.target === tapB || !/input|textarea|select|button|^a$/i.test(e.target.tagName)); }
+    function onKey(e) {
+      if (!ok(e)) return;
+      e.preventDefault(); if (e.repeat) return;
+      if (!run.running()) startB.click(); else run.tap('tap');
+    }
+    function onUp(e) { if (ok(e)) e.preventDefault(); }
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onUp);
+    api.cleanup(function () { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onUp); });
+  }
+
   /* ---------------------------------------------------------------- strum */
   steps.strum = function (el, s, api) {
     var ts = s.timeSig || [4, 4], bpm = s.bpm || 70, bars = s.bars || 4;
@@ -773,10 +817,9 @@
       '<div class="lstrumright"><div class="strumpat lspat' + (slots > 8 ? ' s16' : '') + '" aria-label="Strum pattern ' + ui.esc(pat) + '">' + patHTML + '</div>' +
       (lane.length > 1 ? '<div class="chips lslane">' + chips + '</div>' : '') +
       '<div class="lsres" aria-label="Your strums"></div></div></div>' +
-      '<div class="lscount" aria-live="polite"></div>' +
       '<div class="row lsctl">' + btn('Start', 'primary', 'playtri') + btn('Hear it', '', 'speaker') + tempoPill(bpm, ts) +
       '<label class="lguide"><input type="checkbox"> Guide guitar</label></div>' +
-      '<button class="btn dark tapbtn" aria-label="Tap on every strum">Tap on every strum</button>' +
+      '<button class="btn dark tapbtn" aria-label="Tap on every strum"><span class="ltaplbl">Tap on every strum</span></button>' +
       '<p class="small muted">The app checks your timing (±90 ms is on time). It can’t hear down from up, so follow the arrows: ↓ down, ↑ up, × muted chuck. Strum with the mic on, or tap the big button (or <kbd>Space</kbd>).</p></div>');
     el.appendChild(box);
     micBar(api, box.querySelector('.lsctl'));
@@ -810,9 +853,15 @@
     }
     var pspans = box.querySelectorAll('.lspat span');
     var lastSlot = -1;
+    /* the count-in shows on the big tap button, where the learner is looking */
+    function tapLabel(n) {
+      var tb = box.querySelector('.tapbtn');
+      tb.classList.toggle('counting', n > 0);
+      tb.querySelector('.ltaplbl').innerHTML = n > 0 ? 'Get ready <b class="lcnum">' + n + '</b>' : 'Tap on every strum';
+    }
     var run = TimingRun(api, {
       bpm: bpm, ts: ts, countIn: countIn, totalBeats: bars * barBeats, expected: expected, guide: guide,
-      onCount: function (n) { box.querySelector('.lscount').textContent = n > 0 ? String(n) : ''; box.querySelector('.lscount').classList.toggle('on', n > 0); },
+      onCount: function (n) { tapLabel(n); },
       onTick: function (b) {
         showChord(b);
         var slot = b < 0 ? -1 : Math.floor((b % barBeats) / slotB + 1e-6);
@@ -827,7 +876,7 @@
       onStop: function () {
         if (guideCtl) { guideCtl.stop(); guideCtl = null; demoEnd(); }
         if (lastSlot >= 0 && pspans[lastSlot]) pspans[lastSlot].classList.remove('on');
-        lastSlot = -1; box.querySelector('.lscount').textContent = ''; box.querySelector('.lscount').classList.remove('on');
+        lastSlot = -1; tapLabel(0);
         setBtn(box.querySelector('.lsctl .btn'), 'Start again', 'restart');
       },
       onEnd: function (r) {
@@ -845,7 +894,7 @@
       if (run.running()) { run.stop(); return; }
       Array.prototype.forEach.call(res.children, function (c) { c.className = (c.className.indexOf('bar') >= 0 ? 'bar' : ''); });
       api.setFeedback(guideOn ? 'With the guide guitar on, tap the button to be scored.' : 'Count in, then strum.', 'info');
-      if (run.start()) setBtn(startB, 'Stop', 'stop');
+      if (run.start()) { setBtn(startB, 'Stop', 'stop'); focusTap(box); }
     });
     box.querySelectorAll('.lsctl .btn')[1].addEventListener('click', function () {
       if (run.running()) return;
@@ -864,10 +913,9 @@
     });
     box.querySelector('.lguide input').addEventListener('change', function (e) { guideOn = e.target.checked; });
     box.querySelector('.tapbtn').addEventListener('pointerdown', function (e) { e.preventDefault(); if (!run.running()) { startB.click(); return; } run.tap('tap'); });
-    function onKey(e) { if (e.code === 'Space' && !/input|textarea|select|button/i.test(e.target.tagName)) { e.preventDefault(); if (e.repeat) return; if (!run.running()) startB.click(); else run.tap('tap'); } }
-    window.addEventListener('keydown', onKey);
-    api.cleanup(function () { window.removeEventListener('keydown', onKey); });
+    spaceKey(api, box.querySelector('.tapbtn'), run, startB);
     selfCheck(api, el, 'I played along');
+    api.setFeedback('Press Start: ' + countIn + ' clicks count you in, then strum along.', 'info');
   };
 
   /* ---------------------------------------------------------------- rhythm */
@@ -878,9 +926,9 @@
     var blocks = [], onsets = [], t = 0;
     pat.forEach(function (d) { var a = Math.abs(d); blocks.push({ t: t, d: a, rest: d < 0 }); if (d > 0) onsets.push(t); t += a; });
     var total = t, barBeats = ts[0] * 4 / ts[1];
-    var box = ui.el('<div class="grid"><div class="rstrip lrstrip"></div><div class="lscount" aria-live="polite"></div>' +
+    var box = ui.el('<div class="grid"><div class="rstrip lrstrip"></div>' +
       '<div class="row lsctl">' + btn('Start', 'primary', 'playtri') + btn('Hear it', '', 'speaker') + tempoPill(bpm, ts) + '</div>' +
-      '<button class="btn dark tapbtn">Tap</button><p class="small muted">Tap the big button or <kbd>Space</kbd>, or play a muted strum on your guitar with the mic on.</p></div>');
+      '<button class="btn dark tapbtn" aria-label="Tap the rhythm"><span class="ltaplbl">Tap</span></button><p class="small muted">Tap the big button or <kbd>Space</kbd>, or play a muted strum on your guitar with the mic on.</p></div>');
     el.appendChild(box);
     micBar(api, box.querySelector('.lsctl'));
     var strip = box.querySelector('.rstrip');
@@ -895,13 +943,13 @@
     var startB = box.querySelector('.lsctl .btn');
     var run = TimingRun(api, {
       bpm: bpm, ts: ts, countIn: countIn, totalBeats: total, expected: onsets,
-      onCount: function (n) { var c = box.querySelector('.lscount'); c.textContent = n > 0 ? String(n) : ''; c.classList.toggle('on', n > 0); },
+      onCount: function (n) { var tb = box.querySelector('.tapbtn'); tb.classList.toggle('counting', n > 0); tb.querySelector('.ltaplbl').innerHTML = n > 0 ? 'Get ready <b class="lcnum">' + n + '</b>' : 'Tap'; },
       onTick: function (b) { ph.style.left = pos(Math.max(0, Math.min(total, b))); },
       onJudge: function (j) {
         var mk = document.createElement('i'); mk.className = 'tap'; mk.style.left = pos(Math.max(0, Math.min(total, onsets[j.idx] + j.err / (60 / bpm)))); strip.appendChild(mk);
         api.setFeedback(j.state === 'good' ? 'On time' : j.state === 'close' ? (j.err < 0 ? 'A little early' : 'A little late') : 'Off the beat', j.state === 'good' ? 'ok' : j.state === 'close' ? 'info' : 'bad');
       },
-      onStop: function () { setBtn(startB, 'Try again', 'restart'); var c = box.querySelector('.lscount'); c.textContent = ''; c.classList.remove('on'); },
+      onStop: function () { setBtn(startB, 'Try again', 'restart'); var tb = box.querySelector('.tapbtn'); tb.classList.remove('counting'); tb.querySelector('.ltaplbl').textContent = 'Tap'; },
       onEnd: function (r) {
         r.per.forEach(function (st, k) { var b = blockOf(k); if (b) b.classList.add(st === 'miss' ? 'miss' : 'hit'); });
         if (!r.inputs) { api.setFeedback('No taps heard. Press Start, wait for the count-in, then tap.', 'bad'); return; }
@@ -915,7 +963,7 @@
       strip.querySelectorAll('.tap').forEach(function (x) { x.remove(); });
       strip.querySelectorAll('.rn').forEach(function (x) { x.classList.remove('hit', 'miss'); });
       api.setFeedback('Count in: ' + countIn + ' clicks, then tap.', 'info');
-      if (run.start()) setBtn(startB, 'Stop', 'stop');
+      if (run.start()) { setBtn(startB, 'Stop', 'stop'); focusTap(box); }
     });
     box.querySelectorAll('.lsctl .btn')[1].addEventListener('click', function () {
       if (run.running()) return;
@@ -923,9 +971,8 @@
       playDemo(api, evs, bpm, { totalBeats: total, onBeat: function (b) { ph.style.left = pos(Math.max(0, Math.min(total, b))); }, onEnd: function () { ph.style.left = pos(0); } });
     });
     box.querySelector('.tapbtn').addEventListener('pointerdown', function (e) { e.preventDefault(); if (!run.running()) { startB.click(); return; } run.tap('tap'); });
-    function onKey(e) { if (e.code === 'Space' && !/input|textarea|select|button/i.test(e.target.tagName)) { e.preventDefault(); if (e.repeat) return; if (!run.running()) startB.click(); else run.tap('tap'); } }
-    window.addEventListener('keydown', onKey);
-    api.cleanup(function () { window.removeEventListener('keydown', onKey); });
+    spaceKey(api, box.querySelector('.tapbtn'), run, startB);
+    api.setFeedback('Press Start: ' + countIn + ' clicks count you in, then tap the rhythm.', 'info');
   };
 
   /* ---------------------------------------------------------------- find */
@@ -1005,7 +1052,7 @@
     var mode = s.mode === 'play' ? 'play' : 'name';
     var pool = [];
     strings.forEach(function (st) { for (var f = fr[0]; f <= fr[1]; f++) pool.push({ s: st, f: f, midi: tun[6 - st] + f }); });
-    var count = s.count || 8, n = 0, firstTry = 0, tries = 0, q = null, last = null, done = false;
+    var count = s.count || 8, n = 0, firstTry = 0, tries = 0, q = null, last = null, done = false, locked = false;
     var head = ui.el('<div class="row lfindhead"><div class="lprompt"></div><span class="grow"></span><span class="tally"><span>Note <b class="nrn">1</b> of ' + count + '</span><span class="muted">First try: <b class="nrc">0</b></span></span></div>');
     el.appendChild(head);
     var fb = makeFretboard(el, api, { from: fr[0] <= 1 ? 0 : fr[0] - 1, to: Math.max(fr[1], fr[0] <= 1 ? 5 : fr[0] + 4), labels: 'none', input: mode === 'play' });
@@ -1018,6 +1065,9 @@
         letters.appendChild(b);
       });
       el.appendChild(letters);
+      ctl = ui.el('<div class="row lsctl"></div>');
+      el.appendChild(ctl);
+      micBar(api, ctl, 'or play the lit spot on your guitar');
     } else {
       ctl = ui.el('<div class="row lsctl"></div>');
       el.appendChild(ctl);
@@ -1032,7 +1082,7 @@
         return;
       }
       var cand = pool.filter(function (p) { return !last || (mode === 'name' ? !(p.s === last.s && p.f === last.f) : pcOf(p.midi) !== pcOf(last.midi)); });
-      q = pick(cand.length ? cand : pool); last = q; tries = 0;
+      q = pick(cand.length ? cand : pool); last = q; tries = 0; locked = false;
       fb.el.setAttribute('data-expect', String(q.midi));
       head.querySelector('.nrn').textContent = n + 1;
       if (mode === 'name') {
@@ -1046,13 +1096,13 @@
     }
     function inRange(p) { return strings.indexOf(p.s) >= 0 && p.f >= fr[0] && p.f <= fr[1]; }
     function answer(pc, e) {
-      if (done || !q) return;
+      if (done || !q || locked) return;
       var ok = pcOf(q.midi) === pc;
       if (e && e.pos && e.source === 'screen' && !inRange(e.pos)) ok = false;
       tries++;
       if (ok) {
         if (tries === 1) firstTry++;
-        n++;
+        n++; locked = true;
         head.querySelector('.nrc').textContent = firstTry;
         api.setFeedback('Yes, ' + pcLabel(pc) + '.', 'ok');
         if (mode === 'name') { if (letters) letters.children[pc].classList.add('ok'); fb.set([{ s: q.s, f: q.f, cls: 'good', label: nn(q.midi) }]); }
@@ -1071,12 +1121,16 @@
           var all2 = G().positionsOf(pcOf(q.midi), { strings: strings, from: fr[0], to: fr[1] });
           fb.set(all2.map(function (p) { return { s: p.s, f: p.f, cls: 'ghost', label: nn(p.midi) }; }));
         }
-        if (mode === 'name' && tries >= 2) { if (letters) letters.children[pcOf(q.midi)].classList.add('ok'); n++; api.timeout(next, 1600); }
+        if (mode === 'name' && tries >= 2) { if (letters) letters.children[pcOf(q.midi)].classList.add('ok'); n++; locked = true; api.timeout(next, 1600); }
       }
     }
-    if (mode === 'play') api.onInput(function (e) {
+    var lastAns = 0;
+    api.onInput(function (e) {
       if (e.type !== 'on' || done) return;
-      answer(pcOf(e.midi), e);
+      if (mode === 'play') { answer(pcOf(e.midi), e); return; }
+      // name mode: playing the lit spot on the guitar (mic / MIDI) answers too
+      if (e.source === 'screen' || Date.now() - lastAns < 700) return;
+      if (q && pcOf(e.midi) === pcOf(q.midi)) { lastAns = Date.now(); answer(pcOf(e.midi), null); }
     });
     next();
   };
@@ -1147,6 +1201,40 @@
 
   /* ---------------------------------------------------------------- tune */
   steps.tune = function (el, s, api) {
+    if (typeof ui.tunerWidget === 'function') { tuneWidget(el, s, api); return; }
+    tuneFallback(el, s, api);
+  };
+  /* the shared compact tuner (ui-tuner.js) */
+  function tuneWidget(el, s, api) {
+    var host = document.createElement('div'); host.className = 'ltunew';
+    el.appendChild(host);
+    var finished = false, count = 0;
+    var tw = ui.tunerWidget(host, {
+      tuning: 'standard', tolerance: 5,
+      onString: function (st) {
+        if (finished || !api.alive()) return;
+        count++;
+        api.setFeedback(cap(stringLabel(st)) + ' is in tune.' + (count < 6 ? ' Pluck the next string.' : ''), 'ok');
+      },
+      onDone: function () {
+        if (finished || !api.alive()) return;
+        finished = true;
+        api.done(1);
+        api.setFeedback('All six strings are in tune!', 'ok');
+      }
+    });
+    api.cleanup(function () { if (tw && tw.destroy) tw.destroy(); });
+    var ctl = ui.el('<div class="row lsctl ltuneskip">' + btn('My guitar is already tuned', '', 'check') + '</div>');
+    el.appendChild(ctl);
+    ctl.querySelector('.btn').addEventListener('click', function () {
+      if (finished) return;
+      PA.store.setSetting('tunerDone', PA.store.today());
+      api.done(null);
+      api.setFeedback('Great. Tune up whenever a chord sounds sour.', 'ok');
+    });
+    api.setFeedback(micOn() ? 'Pluck string 6 (low E) and turn its peg slowly.' : 'Turn on the mic, then pluck string 6.', 'info');
+  }
+  function tuneFallback(el, s, api) {
     var a4 = settings().tuning || 440;
     var tun = stdTuning();
     var done = {}, hold = {}, cur = null, finished = false, hist = [];
@@ -1216,13 +1304,13 @@
             PA.store.setSetting('tunerDone', PA.store.today());
             api.done(1);
             api.setFeedback('All six strings are in tune!', 'ok');
-          } else api.setFeedback(stringLabel(best) + ' is in tune. Next: ' + stringLabel(left[0]) + '.', 'ok');
+          } else api.setFeedback(cap(stringLabel(best)) + ' is in tune. Next: ' + stringLabel(left[0]) + '.', 'ok');
         }
       } else hold[best] = 0;
     });
     paint(null);
     api.setFeedback(micOn() ? 'Pluck string 6 (low E) and turn its peg slowly.' : 'Turn on the mic, then pluck string 6.', 'info');
-  };
+  }
 
   /* ---------------------------------------------------------------- quiz */
   steps.quiz = function (el, s, api) {
@@ -1443,7 +1531,10 @@
       (rec ? '<p class="small">' + ui.stars(rec.stars || 0) + ' Best ' + Math.round((rec.best || 0) * 100) + '% · played ' + (rec.plays || 0) + '×</p>' : '') + '</div>' +
       '<div class="row">' + btn('Practise this song', 'primary', 'playtri') + '</div></div></div>');
     el.appendChild(box);
-    box.querySelector('.btn').addEventListener('click', function () { api.openSong(song.id); });
+    box.querySelector('.btn').addEventListener('click', function () {
+      if (!PA.views.practice) { ui.toast('Song practice is not available in this version.'); return; }
+      api.openSong(song.id);
+    });
     // back from practice: completed when the song was played through (plays went up), or a result was handed back
     var ret = ui.state.songReturn, res = ui.state.songResult;
     ui.state.songReturn = null;
@@ -1457,7 +1548,7 @@
       api.setFeedback('Song played through. Well done!', 'ok');
     } else {
       api.setFeedback('Play it once in practice mode to complete this step.', 'info');
-      selfCheck(api, el, 'I played the song');
+      selfCheck(api, el, 'I played the song', null, 'Played it on your own?');
     }
   };
 })();

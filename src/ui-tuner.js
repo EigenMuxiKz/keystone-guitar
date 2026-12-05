@@ -51,7 +51,7 @@
     this.hold = (opts.holdMs || 1200) / 1000;
     this.doneNeed = (opts.doneMs || 500) / 1000;
     this.lock = null;           // locked string number (1..6) or null = auto
-    this.euro = new OneEuro(1.0, 0.012, 1.0);
+    this.euro = new OneEuro(1.2, 0.04, 1.5);   // ~0.13 s settling when still, ~1.5 cents behind a 50 c/s peg turn
     this.done = {};             // string -> true once in tune for doneNeed seconds
     this.inT = {};              // string -> {start, last}
     this.reset();
@@ -137,46 +137,49 @@
       inTune: Math.abs(c.cents) <= this.tol };
   };
 
-  /* ---------- gauge SVG (-50..+50 cents) ---------- */
-  var GX = 260, GY = 262, GR = 220, SPAN = 58; // degrees for 50 cents
+  /* ---------- gauge SVG (-50..+50 cents): a dial arc with a pointer riding on it; the note name sits inside ---------- */
+  var GX = 260, GY = 282, GR = 232, SPAN = 60; // degrees for 50 cents
   function polar(r, deg) { var a = (deg - 90) * Math.PI / 180; return [GX + r * Math.cos(a), GY + r * Math.sin(a)]; }
   function centsDeg(c) { return clamp(c, -50, 50) / 50 * SPAN; }
   function arcPath(r1, r2, d1, d2) {
-    var a = polar(r2, d1), b = polar(r2, d2), c = polar(r1, d2), d = polar(r1, d1);
-    return 'M' + a[0].toFixed(1) + ' ' + a[1].toFixed(1) + 'A' + r2 + ' ' + r2 + ' 0 0 1 ' + b[0].toFixed(1) + ' ' + b[1].toFixed(1) +
-      'L' + c[0].toFixed(1) + ' ' + c[1].toFixed(1) + 'A' + r1 + ' ' + r1 + ' 0 0 0 ' + d[0].toFixed(1) + ' ' + d[1].toFixed(1) + 'Z';
+    var a = polar(r2, d1), b = polar(r2, d2), c = polar(r1, d2), d = polar(r1, d1), big = d2 - d1 > 180 ? 1 : 0;
+    return 'M' + a[0].toFixed(1) + ' ' + a[1].toFixed(1) + 'A' + r2 + ' ' + r2 + ' 0 ' + big + ' 1 ' + b[0].toFixed(1) + ' ' + b[1].toFixed(1) +
+      'L' + c[0].toFixed(1) + ' ' + c[1].toFixed(1) + 'A' + r1 + ' ' + r1 + ' 0 ' + big + ' 0 ' + d[0].toFixed(1) + ' ' + d[1].toFixed(1) + 'Z';
   }
   function gaugeSVG(tol) {
-    var h = ['<svg class="tgv" viewBox="0 0 520 290" role="img" aria-label="Tuning gauge, minus 50 to plus 50 cents">'];
-    h.push('<path class="tgbg" d="' + arcPath(GR - 44, GR + 8, -SPAN - 4, SPAN + 4) + '"/>');
-    h.push('<path class="tgzone" d="' + arcPath(GR - 44, GR + 8, -centsDeg(tol), centsDeg(tol)) + '"/>');
+    var R1 = GR - 40, R2 = GR, h = ['<svg class="tgv" viewBox="0 0 520 300" role="img" aria-label="Tuning gauge, minus 50 to plus 50 cents">'];
+    h.push('<path class="tgbg" d="' + arcPath(R1, R2, -SPAN - 3, SPAN + 3) + '"/>');
+    h.push('<path class="tgzone" d="' + arcPath(R1, R2, -centsDeg(tol), centsDeg(tol)) + '"/>');
     for (var c = -50; c <= 50; c += 5) {
       var big = c % 25 === 0, mid = c % 10 === 0, deg = centsDeg(c);
-      var p1 = polar(GR - (big ? 30 : mid ? 20 : 12), deg), p2 = polar(GR, deg);
+      var p1 = polar(R2 - (big ? 22 : mid ? 15 : 9), deg), p2 = polar(R2 - 3, deg);
       h.push('<line class="tgt' + (big ? ' big' : '') + '" x1="' + p1[0].toFixed(1) + '" y1="' + p1[1].toFixed(1) + '" x2="' + p2[0].toFixed(1) + '" y2="' + p2[1].toFixed(1) + '"/>');
-      if (big) { var lp = polar(GR + 26, deg); h.push('<text class="tgl" x="' + lp[0].toFixed(1) + '" y="' + (lp[1] + 5).toFixed(1) + '" text-anchor="middle">' + (c > 0 ? '+' : c < 0 ? '−' : '') + Math.abs(c) + '</text>'); }
+      if (big) { var lp = polar(R2 + 20, deg); h.push('<text class="tgl" x="' + lp[0].toFixed(1) + '" y="' + (lp[1] + 5).toFixed(1) + '" text-anchor="middle">' + (c > 0 ? '+' : c < 0 ? '−' : '') + Math.abs(c) + '</text>'); }
     }
-    var fl = polar(GR - 64, -SPAN + 6), sh = polar(GR - 64, SPAN - 6);
-    h.push('<text class="tgside" x="' + fl[0].toFixed(1) + '" y="' + fl[1].toFixed(1) + '" text-anchor="start">♭ low</text>');
-    h.push('<text class="tgside" x="' + sh[0].toFixed(1) + '" y="' + sh[1].toFixed(1) + '" text-anchor="end">high ♯</text>');
-    h.push('<g class="tgneedle" transform="rotate(0 ' + GX + ' ' + GY + ')"><line x1="' + GX + '" y1="' + GY + '" x2="' + GX + '" y2="' + (GY - GR + 6) + '"/><circle cx="' + GX + '" cy="' + (GY - GR + 10) + '" r="5"/></g>');
-    h.push('<circle class="tghub" cx="' + GX + '" cy="' + GY + '" r="13"/>');
+    var fl = polar(R1 - 16, -SPAN + 4), sh = polar(R1 - 16, SPAN - 4);
+    h.push('<text class="tgside" x="' + fl[0].toFixed(1) + '" y="' + (fl[1] + 4).toFixed(1) + '" text-anchor="start">♭</text>');
+    h.push('<text class="tgside" x="' + sh[0].toFixed(1) + '" y="' + (sh[1] + 4).toFixed(1) + '" text-anchor="end">♯</text>');
+    // pointer: a pill across the dial ring, rotated around the dial centre
+    h.push('<g class="tgneedle" transform="rotate(0 ' + GX + ' ' + GY + ')">' +
+      '<line class="tgno" x1="' + GX + '" y1="' + (GY - R2 - 12) + '" x2="' + GX + '" y2="' + (GY - R1 + 14) + '"/>' +
+      '<line class="tgnl" x1="' + GX + '" y1="' + (GY - R2 - 12) + '" x2="' + GX + '" y2="' + (GY - R1 + 14) + '"/></g>');
     h.push('</svg>');
     return h.join('');
   }
 
-  /* ---------- headstock (3 + 3) with string buttons ---------- */
+  /* ---------- headstock (3 + 3) between the string buttons ---------- */
+  var PEG_Y = [32, 124, 216];  // centres of the button rows: 64 px buttons, 28 px gap; the svg is always drawn 300 px tall (CSS .thsvg), narrower boxes crop its sides
   function headstockSVG() {
-    // strings converge from the pegs to the nut at the bottom; low E string on the left (as you look at the guitar)
-    var h = ['<svg class="thsvg" viewBox="0 0 160 300" aria-hidden="true">'];
-    h.push('<path class="thwood" d="M38 300 L30 70 Q28 18 80 8 Q132 18 130 70 L122 300 Z"/>');
-    var pegY = [70, 140, 210], nutX = [55, 65, 75, 85, 95, 105];
-    // left pegs top->bottom: D A E (strings 4 5 6) ; right pegs top->bottom: G B e (3 2 1)
+    // strings converge from the tuning posts to the nut at the bottom; low E string on the left (as you look at the guitar)
+    var h = ['<svg class="thsvg" viewBox="0 0 160 300" preserveAspectRatio="xMidYMin slice" aria-hidden="true">'];
+    h.push('<path class="thwood" d="M40 300 L28 66 Q26 14 80 4 Q134 14 132 66 L120 300 Z"/>');
+    h.push('<path class="thface" d="M48 300 L38 70 Q38 26 80 16 Q122 26 122 70 L112 300 Z"/>');
+    var nutX = [57, 66.5, 76, 85.5, 95, 104.5];
     var left = [4, 5, 6], right = [3, 2, 1];
     function sx(s) { return nutX[6 - s]; }
-    left.forEach(function (s, k) { h.push('<line class="thstr" data-hs="' + s + '" x1="' + sx(s) + '" y1="300" x2="42" y2="' + pegY[k] + '"/><circle class="thpost" cx="42" cy="' + pegY[k] + '" r="6"/>'); });
-    right.forEach(function (s, k) { h.push('<line class="thstr" data-hs="' + s + '" x1="' + sx(s) + '" y1="300" x2="118" y2="' + pegY[k] + '"/><circle class="thpost" cx="118" cy="' + pegY[k] + '" r="6"/>'); });
-    h.push('<rect class="thnut" x="36" y="288" width="88" height="10" rx="2"/>');
+    left.forEach(function (s, k) { h.push('<line class="thstr" data-hs="' + s + '" x1="' + sx(s) + '" y1="296" x2="48" y2="' + PEG_Y[k] + '"/><circle class="thpost" cx="48" cy="' + PEG_Y[k] + '" r="7"/>'); });
+    right.forEach(function (s, k) { h.push('<line class="thstr" data-hs="' + s + '" x1="' + sx(s) + '" y1="296" x2="112" y2="' + PEG_Y[k] + '"/><circle class="thpost" cx="112" cy="' + PEG_Y[k] + '" r="7"/>'); });
+    h.push('<rect class="thnut" x="46" y="288" width="68" height="10" rx="2"/>');
     h.push('</svg>');
     return h.join('');
   }
@@ -187,7 +190,7 @@
     opts = opts || {};
     var S = PA.store.settings();
     var tuningId = opts.tuning || S.tuningId || 'standard';
-    var a4 = clamp(+S.tuning || 440, 415, 466);
+    var a4 = clamp(Math.round(+S.tuning || 440), 430, 450);
     var info = tuningInfo(tuningId);
     var core = new TunerCore({ tuning: info.map(function (x) { return x.midi; }), a4: a4, tolerance: opts.tolerance || 3, mode: opts.mode || 'guitar' });
     var compact = !!opts.compact, destroyed = false, offs = [], raf = 0, refTimer = null, refPlaying = null, celebrated = false;
@@ -195,38 +198,38 @@
     var reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     function stringBtn(x) {
-      return '<button class="tsbtn" data-s="' + x.s + '" aria-label="String ' + x.s + ', ' + x.name + '. Tap to lock and hear it">' +
+      return '<button class="tsbtn" data-s="' + x.s + '" style="--o:' + (6 - x.s) + '" aria-pressed="false" aria-label="String ' + x.s + ', ' + x.name + '. Tap to lock on and hear it">' +
         '<b>' + x.name + '</b><small>' + x.s + '</small><i class="tsok" aria-hidden="true">' + ui.icon('check', 14) + '</i></button>';
     }
     function controlsHTML() {
       return '<div class="tctl">' +
-        '<div class="seg" id="tmode" role="group" aria-label="Tuner mode"><button data-v="guitar">Guitar</button><button data-v="chromatic">Chromatic</button></div>' +
-        '<label class="tsel"><span class="small muted">Tuning</span><select id="ttun" aria-label="Guitar tuning">' + Object.keys(PA.guitar.TUNINGS).map(function (k) {
+        '<div class="tcrow"><span class="small muted">Mode</span><div class="seg" id="tmode" role="group" aria-label="Tuner mode"><button data-v="guitar">Guitar</button><button data-v="chromatic">Chromatic</button></div></div>' +
+        '<label class="tcrow"><span class="small muted">Tuning</span><select id="ttun" aria-label="Guitar tuning">' + Object.keys(PA.guitar.TUNINGS).map(function (k) {
           return '<option value="' + k + '"' + (k === tuningId ? ' selected' : '') + '>' + ui.esc(PA.guitar.TUNINGS[k].name) + '</option>';
         }).join('') + '</select></label>' +
-        '<div class="ta4" role="group" aria-label="Reference pitch"><span class="small muted">A4 =</span><button class="btn icon small" id="ta4m" aria-label="Lower reference pitch">−</button>' +
-        '<b id="ta4v"></b><button class="btn icon small" id="ta4p" aria-label="Raise reference pitch">+</button></div></div>';
+        '<div class="tcrow" role="group" aria-label="Reference pitch"><span class="small muted">Reference A4</span><div class="ta4"><button class="btn icon" id="ta4m" aria-label="Lower reference pitch">−</button>' +
+        '<b id="ta4v" aria-live="polite"></b><button class="btn icon" id="ta4p" aria-label="Raise reference pitch">+</button></div></div></div>';
+    }
+    /* the dial: pointer on the arc, note name and cents inside it */
+    function dialHTML() {
+      return '<div class="tgauge" id="tgauge">' + gaugeSVG(core.tol) +
+        '<div class="tread"><div class="tnote" id="tnote">–</div><div class="tsub"><span class="tcents" id="tcents"></span></div></div></div>' +
+        '<div class="tstrobe" id="tstrobe" aria-hidden="true"><i></i></div>' +
+        '<div class="thint" id="thint" aria-live="polite"></div>';
     }
     var html;
     if (compact) {
-      html = '<div class="tw">' +
-        '<div class="twread"><div class="tnotebox"><span class="tnote" id="tnote">–</span></div><div><div class="tcents" id="tcents"></div><div class="thint" id="thint"></div></div></div>' +
-        '<div class="tgauge" id="tgauge">' + gaugeSVG(core.tol) + '</div>' +
-        '<div class="tstrobe" id="tstrobe" aria-hidden="true"><i></i></div>' +
-        '<div class="tsrow">' + info.map(stringBtn).join('') + '</div>' +
+      html = '<div class="tw">' + dialHTML() +
+        '<div class="tsrow" role="group" aria-label="Strings">' + info.map(stringBtn).join('') + '</div>' +
         '<div id="tmic"></div><p class="small muted tstat" id="tstat"></p></div>';
     } else {
       html = '<div class="tuner2">' +
-        '<section class="tcard tdisp">' +
-          '<div class="tread"><div class="tnotebox"><span class="tnote" id="tnote">–</span></div>' +
-          '<div class="tsub"><span class="tcents" id="tcents"></span><span class="tfreq" id="tfreq"></span></div></div>' +
-          '<div class="tgauge" id="tgauge">' + gaugeSVG(core.tol) + '</div>' +
-          '<div class="tstrobe" id="tstrobe" aria-hidden="true"><i></i></div>' +
-          '<div class="thint" id="thint" aria-live="polite"></div>' +
+        '<section class="tcard tdisp" aria-label="Tuner display">' + dialHTML() +
+          '<div class="tfreq" id="tfreq"></div>' +
           '<div id="tmic"></div>' +
         '</section>' +
-        '<section class="tcard tside">' +
-          '<div class="thead"><div class="thcol">' + [4, 5, 6].map(function (s) { return stringBtn(info[6 - s]); }).join('') + '</div>' +
+        '<section class="tcard tside" aria-label="Strings and settings">' +
+          '<div class="thead" role="group" aria-label="Strings"><div class="thcol">' + [4, 5, 6].map(function (s) { return stringBtn(info[6 - s]); }).join('') + '</div>' +
           '<div class="thmid">' + headstockSVG() + '</div>' +
           '<div class="thcol">' + [3, 2, 1].map(function (s) { return stringBtn(info[6 - s]); }).join('') + '</div></div>' +
           '<p class="small tstat" id="tstat" aria-live="polite"></p>' +
@@ -265,10 +268,16 @@
       var name = c.s ? info[6 - c.s].name : noteLabel(c.note);
       var key = name + octaveOf(c.note);
       if (lastPaint.note !== key) { noteEl.innerHTML = ui.esc(name) + '<sub>' + octaveOf(c.note) + '</sub>'; lastPaint.note = key; }
-      var cr = Math.round(c.cents);
+      // whole cents with a little hysteresis, so the number does not flicker between two values
+      var cr = lastPaint.cr;
+      if (cr === null || cr === undefined || lastPaint.crKey !== key || Math.abs(c.cents - cr) > 0.75) cr = Math.round(c.cents);
+      lastPaint.cr = cr; lastPaint.crKey = key;
       var ctext = st.idle ? '' : (Math.abs(c.cents) > 99.5 ? (c.cents > 0 ? '+' : '−') + (Math.abs(c.cents) / 100).toFixed(1) + ' semitones' : (cr > 0 ? '+' : cr < 0 ? '−' : '±') + Math.abs(cr) + ' cents');
       if (centsEl.textContent !== ctext) centsEl.textContent = ctext;
-      if (freqEl) { var ft = st.idle ? '' : c.freq.toFixed(1) + ' Hz'; if (freqEl.textContent !== ft) freqEl.textContent = ft; }
+      if (freqEl) {
+        var ft = st.idle ? '' : c.freq.toFixed(1) + ' Hz · target ' + freqOf(c.target, core.a4).toFixed(1) + ' Hz';
+        if (freqEl.textContent !== ft) freqEl.textContent = ft;
+      }
       var h;
       if (st.idle) h = '<span class="muted">Pluck ' + (core.lock ? 'string ' + core.lock : 'a string') + ' again</span>';
       else if (inTune) h = '<span class="tok">' + ui.icon('check', 20) + ' In tune</span>';
@@ -347,7 +356,11 @@
       var box = $('#tmic'); if (!box) return;
       var s = PA.input.state.mic;
       root.classList.toggle('t-nomic', s.status !== 'on');
-      if (s.status === 'on') { box.innerHTML = ''; lastPaint.note = null; return; }
+      lastPaint.note = null; lastPaint.hint = null;
+      if (s.status === 'on') {
+        if (!box.querySelector('.tlive')) box.innerHTML = '<div class="tlive"><span class="ldot"></span><span>Listening</span><span class="meter" aria-hidden="true"><i></i></span></div>';
+        return;
+      }
       var blocked = s.status === 'denied' || s.status === 'unsupported';
       var h = '<div class="tmicbox' + (blocked ? ' blocked' : '') + '">';
       if (blocked) {
@@ -366,7 +379,8 @@
       }
       box.innerHTML = h + '</div>';
       var b = box.querySelector('[data-micbtn]');
-      if (b) b.addEventListener('click', function () { ui.ensureMic(); });
+      // the help for a blocked mic is shown right here, so ask the browser directly (no extra dialog)
+      if (b) b.addEventListener('click', function () { PA.input.startMic(); });
       var dl = box.querySelector('.tdl'); if (dl) { dl.innerHTML = ui.downloadHelpHTML(); ui.bindDownload(dl); }
     }
 
@@ -442,6 +456,7 @@
 
     offs.push(PA.input.onPitch(onPitch));
     offs.push(PA.input.onStatus(paintMic));
+    offs.push(PA.input.onLevel(function (rms) { var m = root.querySelector('.tlive .meter i'); if (m) m.style.width = Math.min(100, rms * 300) + '%'; }));
     paintMic(); paintStrings();
     raf = requestAnimationFrame(frame);
 

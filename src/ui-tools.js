@@ -42,6 +42,9 @@
     }).join('') + '</div>';
   }
   function micOn() { return PA.input.state.mic.status === 'on'; }
+  /* phones: a taller fretboard (bigger dots and gaps to tap) - the stylesheet scales marks inside .fbtall */
+  function narrow() { return typeof window !== 'undefined' && window.innerWidth < 600; }
+  function tall(el, o) { var n = narrow(); el.classList.toggle('fbtall', n); if (n) o.height = 420; return o; }
 
   /* app-made sound: tell the mic to ignore the speaker while it lasts */
   function Demo() { this.t = null; }
@@ -85,6 +88,16 @@
   }
   function latency() { var l = tools().latency; return typeof l === 'number' ? l : 0.06; }
 
+  /* a click on the nav link of the page we are on (same hash, so no route change) -> back to that page's top level */
+  function navBack(id, active, back) {
+    function onClick(e) {
+      var a = e.target && e.target.closest ? e.target.closest('a[data-nav="' + id + '"]') : null;
+      if (a && location.hash === '#' + id && active()) { e.preventDefault(); back(); }
+    }
+    document.addEventListener('click', onClick);
+    return function () { document.removeEventListener('click', onClick); };
+  }
+
   /* ================================================================== hub + routing */
   var cur = { tool: null };
   PA.views.tools = {
@@ -92,6 +105,8 @@
       var self = this;
       this.el = el;
       if (ui.state.tool !== undefined) { cur.tool = ui.state.tool; delete ui.state.tool; }
+      // tapping the (already active) Practice tools tab inside a tool goes back to the list, like a tab bar should
+      this.navOff = navBack('tools', function () { return !!cur.tool; }, function () { self.open(null); });
       var t = TOOLS.filter(function (x) { return x.id === cur.tool; })[0];
       if (!t) { cur.tool = null; return hub(el); }
       ui.setTop('<button class="btn ghost icon" id="tback" aria-label="Back to all tools">' + ui.icon('back') + '</button><h1>' + ui.esc(t.name) + '</h1>');
@@ -108,6 +123,7 @@
     leave: function () {
       if (this.cleanup) { try { this.cleanup(); } catch (e) { console.error(e); } }
       this.cleanup = null;
+      if (this.navOff) { this.navOff(); this.navOff = null; }
       PA.input.setDemoPlaying(false);
     }
   };
@@ -148,7 +164,7 @@
       '</div>' +
       '<div class="card mside">' +
         '<div class="mrow"><span class="small muted">Time signature</span>' + segHTML('msig', [['2/4', '2/4'], ['3/4', '3/4'], ['4/4', '4/4'], ['6/8', '6/8']], 'Time signature') + '</div>' +
-        '<div class="mrow" id="msubrow"><span class="small muted">Clicks per beat</span>' + segHTML('msub', [['1', '♩'], ['2', '♪♪'], ['3', '3'], ['4', '4']], 'Subdivision') + '</div>' +
+        '<div class="mrow" id="msubrow"><span class="small muted">Clicks per beat</span>' + segHTML('msub', [['1', 'Beats'], ['2', 'Eighths'], ['3', 'Triplets'], ['4', '16ths']], 'Clicks per beat') + '</div>' +
         '<div class="mrow"><span class="small muted">Accent beat 1</span>' + segHTML('macc', [['on', 'On'], ['off', 'Off']], 'Accent') + '</div>' +
         '<div class="mrow"><span class="small muted">Volume</span><input type="range" id="mvol" min="0" max="100" aria-label="Click volume"></div>' +
         '<div class="mtrain"><label class="mcheck"><input type="checkbox" id="mtr"> <b>Speed trainer</b></label>' +
@@ -276,7 +292,7 @@
     function key() { return 'fret:' + fst.mode + ':' + fst.strings.slice().sort().reverse().join('') + ':' + fst.range + (fst.naturals ? ':n' : ''); }
     function makeFb() {
       var r = range();
-      fb = new PA.Fretboard($('#ffb'), { from: r[0], to: Math.max(r[1], r[0] + 5), tuning: tuningId(), input: false, labels: 'none', interactive: fst.mode === 'find', onTap: onTap });
+      fb = new PA.Fretboard($('#ffb'), tall($('#ffb'), { from: r[0], to: Math.max(r[1], r[0] + 5), tuning: tuningId(), input: false, labels: 'none', interactive: fst.mode === 'find', onTap: onTap }));
       paintStrings();
     }
     function paintStrings() {
@@ -314,13 +330,16 @@
       if (fst.mode === 'find') {
         q.targets = PA.guitar.positionsOf(q.pc, { strings: [q.s], from: r[0], to: r[1], tuning: tuningId() });
         $('#fq').innerHTML = 'Find <b class="fbig">' + ui.esc(NAMES12[q.pc]) + '</b> on string ' + q.s + ' <span class="muted">(' + noteNm(tun[6 - q.s]) + ')</span>';
-        fb.set(stringMarks(q.s));
+        fb.set(stringMarks(q.s)); markString(q.s);
       } else {
+        markString(0);
         $('#fq').innerHTML = 'Which note is this? <span class="muted small">String ' + q.s + ', fret ' + q.f + '</span>';
         fb.set([{ s: q.s, f: q.f, cls: 'cur', label: '?' }]);
       }
     }
     function stringMarks(s) { return []; }
+    /* light up the string the question is about */
+    function markString(s) { ui.$$('.str', $('#ffb')).forEach(function (l, i) { l.classList.toggle('tgt', i + 1 === s); }); }
     function answer(ok, pos) {
       if (!g.on || g.lock) return;
       var q = g.q;
@@ -376,7 +395,7 @@
     }
     function stop(finished) {
       g.on = false; clearInterval(g.timer); box.classList.remove('playing');
-      fb.set([]);
+      fb.set([]); markString(0);
       if (finished) {
         var rec = saveBest(key(), g.score);
         var acc = g.score + g.wrong ? Math.round(g.score / (g.score + g.wrong) * 100) : 0;
@@ -463,7 +482,7 @@
       var a = $('#eans');
       if (est.mode === 'play') {
         a.innerHTML = '<div id="efb"></div><div class="row" style="margin-top:10px"><span class="listen" id="emic"></span><button class="btn small" id="ehint">' + ui.icon('hint') + 'Show me where</button></div>';
-        fb = new PA.Fretboard(a.querySelector('#efb'), { from: 0, to: 12, tuning: tuningId(), input: false, labels: 'names', onTap: function (p) { judgePlay(p.midi, 'screen', p); } });
+        fb = new PA.Fretboard(a.querySelector('#efb'), tall(a.querySelector('#efb'), { from: 0, to: 12, tuning: tuningId(), input: false, labels: 'names', onTap: function (p) { judgePlay(p.midi, 'screen', p); } }));
         a.querySelector('#ehint').addEventListener('click', function () {
           if (!g.q) return;
           var ps = PA.guitar.positionsOf(g.q.midi, { from: 0, to: 12, tuning: tuningId() });
@@ -590,7 +609,7 @@
     }
     function paintHead() {
       var v = voicing();
-      $('#sdia').innerHTML = v ? ui.chordDiagram(v, { title: pretty(sst.chord), size: 84 }) : '';
+      $('#sdia').innerHTML = v ? ui.chordDiagram(v, { title: pretty(sst.chord), size: 100 }) : '';
       $('#sq').textContent = pat().name + ' · ' + sst.bpm + ' bpm';
       $('#ssub').textContent = pat().sig.join('/') + ' time. ↓ down, ↑ up, × muted chuck. The app checks timing; it cannot tell downs from ups.';
       paintPattern(-1);
@@ -799,7 +818,7 @@
       '<div class="card"><h3>Jam over a backing track</h3><p class="small muted">Loop a chord progression and improvise with the notes on the fretboard.</p><div class="row"><select id="xback" aria-label="Backing track"></select><button class="btn primary" id="xjam">' + ui.icon('playtri') + 'Play backing</button></div>' +
       '<div class="chips xprog" id="xprog"></div></div></div>';
     var $ = function (s) { return box.querySelector(s); };
-    var fb = new PA.Fretboard($('#xfb'), { from: 0, to: 15, tuning: tuningId(), input: true });
+    var fb = new PA.Fretboard($('#xfb'), tall($('#xfb'), { from: 0, to: 15, tuning: tuningId(), input: true }));
     var demo = new Demo(), player = null, clock = null, positions = [];
     $('#xroot').value = xst.root; $('#xscale').value = xst.scale; $('#xbpm').value = xst.bpm;
     function sc() { return PA.theory.parseScale(xst.root + ' ' + xst.scale); }
@@ -818,6 +837,10 @@
     function paint() {
       var s = sc(); if (!s) return;
       var p = curPos(), all = PA.guitar.scaleBox(s.label, 0, 15, { tuning: tuningId() });
+      // phones show the chosen box (plus a fret either side) instead of the whole neck
+      var from = 0, to = 15;
+      if (narrow()) { if (xst.pos === 'all') to = 12; else { from = Math.max(0, p.lo - 1); to = Math.min(15, Math.max(p.hi + 1, from + 5)); } }
+      if (fb.from !== from || fb.to !== to) fb.setRange(from, to);
       var marks = all.map(function (n) {
         var inBox = n.f >= p.lo && n.f <= p.hi, semis = s.intervals[n.degree];
         return { s: n.s, f: n.f, cls: !inBox ? 'dim' : n.root ? 'root' : 'scale', label: !inBox ? '' : xst.labels === 'degrees' ? degName(semis) : noteNm(n.midi) };
@@ -914,7 +937,7 @@
       '<p class="small muted" style="margin:8px 0 0">Switch back and forth, strumming once on each chord. A change counts when the new chord rings clean. Speed comes from fewer, smoother finger moves.</p></div>' +
       '<div class="cstage card"><div class="cpair"><div class="cbig" id="ccur"></div><div class="cnext" id="cnext"></div></div>' +
       '<div class="cnums"><div><span class="small muted">Changes</span><b id="ccount">0</b></div><div><span class="small muted">Time left</span><b id="ctime"></b></div><div><span class="small muted">Best</span><b id="cbest"></b></div></div>' +
-      '<div class="row sctl"><button class="btn primary" id="cgo">' + ui.icon('playtri') + 'Start</button><button class="btn" id="cman">+1 change (no mic)</button><span class="listen" id="cmic"></span><span class="meter"><i id="cmeter"></i></span></div>' +
+      '<div class="row sctl"><button class="btn primary" id="cgo">' + ui.icon('playtri') + 'Start</button><button class="btn" id="cman">+1 change (no mic)</button><span class="listen" id="cmic"></span><span class="meter" id="cmeterw"><i id="cmeter"></i></span></div>' +
       '<p class="feedback" id="cfeed" aria-live="polite"></p><div class="stringfb" id="cstr"></div></div>' +
       '<div class="card chist"><h3>Your bests</h3><div id="chist"></div></div>';
     var $ = function (s) { return box.querySelector(s); };
@@ -989,6 +1012,7 @@
       var m = $('#cmic');
       m.innerHTML = micOn() ? '<span class="dotlive"></span>Listening' : '<button class="btn small" id="cmicb">' + ui.icon('mic') + 'Turn on mic</button>';
       var b = $('#cmicb'); if (b) b.addEventListener('click', function () { ui.ensureMic(); });
+      $('#cmeterw').style.display = micOn() ? '' : 'none';
     }
     offs.push(PA.input.onFrame(function (fr) { if (g.on && fr && fr.onset) g.pending = Date.now(); }));
     offs.push(PA.input.onStatus(paintMic));
