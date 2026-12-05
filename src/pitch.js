@@ -11,7 +11,7 @@
   var root = typeof window !== 'undefined' ? window : globalThis;
   var PA = root.PA = root.PA || {};
 
-  var LO = 21, NN = 88, KMAX = 16, MAXP = 160, HL = 40;
+  var LO = 36, NN = 55, KMAX = 16, MAXP = 160, HL = 40;
   var LN10_20 = Math.LN10 / 20;
 
   function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
@@ -87,7 +87,7 @@
     for (var i = 0; i < NN; i++) {
       var m = LO + i, f = this.a4 * Math.pow(2, (m - 69) / 12);
       this.f0[i] = f;
-      this.B[i] = 2.5e-4 * Math.pow(2, (m - 60) / 12); // rough prior; matching re-anchors on found partials
+      this.B[i] = 1e-4; // guitar strings: B ~ 0.2..5e-4; matching re-anchors on found partials
       this.K[i] = Math.max(1, Math.min(KMAX, Math.floor(this.fmax / (f * 1.02))));
       for (var k = 1; k <= KMAX; k++) this.stt[i * (KMAX + 1) + k] = Math.sqrt(1 + this.B[i] * k * k);
     }
@@ -232,13 +232,13 @@
     if (ok) {
       var n6 = 0; for (k = 0; k < 6 && k < K; k++) if (ak[k] > 0) n6++;
       if (f0 >= 300) { if (ak[0] < 0.08 * mx || (K >= 8 && n6 < 3)) ok = false; }
-      else if (f0 >= 100) { if (ak[0] < 0.02 * mx || n6 < 3) ok = false; } // weak but present fundamental
-      else { // bass: fundamental may be missing, but the series must be complete (no phantom root)
-        var odd5 = 0, n10 = 0;
-        for (k = 4; k < 13 && k < K; k += 2) if (ak[k] > 0.1 * mx) odd5++;
+      else if (ak[0] >= 0.1 * mx) { if (n6 < 3) ok = false; } // clear fundamental
+      else { // guitar bass: weak or missing fundamental (body/mic roll-off); the series must still be
+        // well populated with odd members (an octave-up note's series has no odd partials of this one)
+        var n27 = 0, odd27 = 0, n10 = 0, th = 0.03 * mx;
+        for (k = 1; k < 7 && k < K; k++) if (ak[k] > th) { n27++; if (!(k & 1)) odd27++; }
         for (k = 0; k < 10 && k < K; k++) if (ak[k] > 0) n10++;
-        if (ak[0] >= 0.1 * mx) { if (n6 < 3) ok = false; } // clear fundamental: no phantom risk
-        else if (ak[0] + ak[1] + ak[2] <= 0 || odd5 < 3 || n10 < 5) ok = false;
+        if (n27 < 4 || odd27 < 2 || n10 < 5 || ak[1] + ak[2] < 0.3 * mx) ok = false;
       }
     }
     if (ok && K >= 4 && odd < 0.35 * even) ok = false;
@@ -356,6 +356,139 @@
     }
   };
 
+  // ---------------------------------------------------------------- tuner-grade monophonic pitch (McLeod NSDF)
+  // n(tau) = 2 r(tau) / m(tau) (ACF via FFT), first key maximum above KTH * best one (octave-safe),
+  // cosine-model peak interpolation, then refined over all period multiples inside the window
+  // (error of the long lag divided by the number of periods -> well under 1 cent on steady tones).
+  var KTH = 0.86;
+  function Mpm() { this.N = 0; }
+  Mpm.prototype.size = function (N) {
+    if (this.N >= N) return;
+    var F = 1; while (F < 2 * N) F <<= 1;
+    this.N = N; this.F = F; this.fft = new FFT(F);
+    this.re = new Float64Array(F); this.im = new Float64Array(F); this.x = new Float64Array(N); this.nsdf = new Float64Array(N);
+    this.kmT = new Int32Array(64); this.kmV = new Float64Array(64); this.sc = new Float64Array(F >> 1);
+  };
+  // frame: ring buffer of length N with oldest sample at off (or a plain array with off = 0)
+  Mpm.prototype.run = function (frame, off, N, sr, fmin, fmax) {
+    this.size(N);
+    var x = this.x, i, mean = 0, e = 0, len = frame.length;
+    for (i = 0; i < N; i++) { x[i] = frame[(off + i) % len]; mean += x[i]; }
+    mean /= N;
+    for (i = 0; i < N; i++) { x[i] -= mean; e += x[i] * x[i]; }
+    this.rms = Math.sqrt(e / N); this.T = 0; this.clarity = 0;
+    if (e < N * 1e-12) return false;
+    this.nsdfOf(x, N, e);
+    var n = this.nsdf, tMax = this.tMax;
+    // key maxima (one per positive lobe) in the period range
+    var tLo = Math.max(2, Math.floor(sr / fmax)), tHi = Math.min(tMax - 1, Math.ceil(sr / fmin)), nk = 0, best = 0;
+    i = 1; while (i < tHi && n[i] > 0) i++;            // leave the zero-lag lobe
+    while (i < tHi && nk < 64) {
+      while (i < tHi && n[i] <= 0) i++;
+      var bi = -1, bv = 0;
+      while (i <= tHi && n[i] > 0) { if (n[i] > bv && n[i] >= n[i - 1] && n[i] >= n[i + 1]) { bv = n[i]; bi = i; } i++; }
+      if (bi >= tLo) { this.kmT[nk] = bi; this.kmV[nk] = bv; nk++; if (bv > best) best = bv; }
+    }
+    if (!nk) return false;
+    var pick = 0; while (this.kmV[pick] < KTH * best) pick++;
+    var T = this.peakAt(this.kmT[pick]), c = this.kmV[pick];
+    if (T <= 0) return false;
+    // octave check: odd partials of f/2 present in the spectrum -> the period is twice as long
+    if (2 * T < tHi) {
+      var dv = this.subCheck(x, N, sr / T, sr, Math.max(fmin, sr / tHi));
+      if (dv > 1) { var T2 = this.peakAt(dv * T); if (T2 > 0 && this.pv > c + 0.01) { T = T2; c = this.pv; } }
+    }
+    this.clarity = c; this.nk = nk; this.best = best;
+    // precise period from the low partials: zero-phase lowpass at 3 f0, NSDF again, refine over multiples
+    var d = this.lowpass(x, N, 3 / T);
+    if (d) { for (i = 0; i < N - d; i++) x[i] = x[i + d]; }
+    this.nsdfOf(x, N - d, -1);
+    var Tr = this.refine(Math.round(T));
+    this.T = Tr > 0 && Math.abs(Tr - T) < 0.03 * T ? Tr : T;
+    return true;
+  };
+  // NSDF of x[0..N) into this.nsdf (e = energy, or -1 to compute)
+  Mpm.prototype.nsdfOf = function (x, N, e) {
+    var re = this.re, im = this.im, F = this.F, i, a, b;
+    if (e < 0) { e = 0; for (i = 0; i < N; i++) e += x[i] * x[i]; }
+    for (i = 0; i < F; i++) { re[i] = i < N ? x[i] : 0; im[i] = 0; }
+    this.fft.run(re, im);
+    for (i = 0; i < F; i++) { re[i] = re[i] * re[i] + im[i] * im[i]; im[i] = 0; }
+    this.fft.run(re, im); // power spectrum is real and even: forward FFT = F * inverse
+    var tMax = Math.min(Math.floor(N * 0.75), N - 2), n = this.nsdf, m = 2 * e;
+    n[0] = 1;
+    for (i = 1; i <= tMax; i++) {
+      a = x[i - 1]; b = x[N - i]; m -= a * a + b * b;
+      n[i] = m > 1e-12 ? 2 * re[i] / F / m : 0;
+    }
+    this.tMax = tMax;
+  };
+  // causal 4th order lowpass (two biquads), normalized cutoff wc = fc / fs; returns the settling length
+  Mpm.prototype.lowpass = function (x, N, wc) {
+    if (wc >= 0.45) return 0;
+    var w = 2 * Math.PI * wc, cs = Math.cos(w), al = Math.sin(w) / (2 * 0.6), a0 = 1 + al;
+    var b0 = (1 - cs) / 2 / a0, b1 = (1 - cs) / a0, a1 = -2 * cs / a0, a2 = (1 - al) / a0, i, p, x1, x2, y1, y2, v;
+    for (p = 0; p < 2; p++) {
+      x1 = x2 = y1 = y2 = 0;
+      for (i = 0; i < N; i++) { v = b0 * x[i] + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x[i]; y2 = y1; y1 = v; x[i] = v; }
+    }
+    return Math.min(N >> 2, Math.ceil(6 / (w * 0.6)));
+  };
+  // Hann-windowed power spectrum of x; is f really f0, or a partial of f/d (d = 2, 3)? The partials of f/d
+  // that are not multiples of d must be clearly present. Returns 1 (keep), 2 or 3.
+  Mpm.prototype.subCheck = function (x, N, f, sr, fmin) {
+    var re = this.re, im = this.im, F = this.F, i, bin = sr / F, d, j;
+    for (i = 0; i < F; i++) { re[i] = i < N ? x[i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * (i + 0.5) / N)) : 0; im[i] = 0; }
+    this.fft.run(re, im);
+    function peak(fr) { // local-max amplitude within +-2.5 %, 0 if no peak there
+      var lo = Math.max(1, Math.floor(fr * 0.975 / bin)), hi = Math.min(F / 2 - 2, Math.ceil(fr * 1.025 / bin)), bv = 0;
+      for (var k = lo; k <= hi; k++) {
+        var p = re[k] * re[k] + im[k] * im[k];
+        if (p > bv && p >= re[k - 1] * re[k - 1] + im[k - 1] * im[k - 1] && p >= re[k + 1] * re[k + 1] + im[k + 1] * im[k + 1]) bv = p;
+      }
+      return Math.sqrt(bv);
+    }
+    var ev = 0, mx = 0, lo = Math.floor(f / 3 / bin), hi = Math.min(F / 2 - 1, Math.ceil(4.2 * f / bin)), nb = 0, buf = this.sc;
+    for (j = 1; j <= 4; j++) { var a = peak(j * f); ev += a; if (a > mx) mx = a; }
+    // spectral floor: median magnitude over the band (a "partial" must stand 12 dB above it)
+    for (i = lo; i <= hi; i++) buf[nb++] = re[i] * re[i] + im[i] * im[i];
+    var med = Math.sqrt(buf.subarray(0, nb).sort()[nb >> 1] || 0), th = Math.max(0.03 * mx, 4 * med);
+    for (d = 2; d <= 3; d++) {
+      if (f / d < fmin) break;
+      var od = 0, nOdd = 0;
+      for (j = 1; j <= 7; j++) { if (j % d === 0) continue; var b = peak(j * f / d); if (b > th) { od += b; nOdd++; } }
+      if (nOdd >= 2 && od >= 0.12 * ev) return d;
+    }
+    return 1;
+  };
+  // NSDF peak position near lag t (integer local max), sub-sample by cosine fit
+  Mpm.prototype.peakAt = function (t) {
+    var n = this.nsdf, p = Math.round(t);
+    if (p < 2 || p >= this.tMax) return -1;
+    for (var s = 0; s < 4; s++) { if (n[p + 1] > n[p] && p + 1 < this.tMax) p++; else if (n[p - 1] > n[p] && p > 2) p--; else break; }
+    var y0 = n[p], ym = n[p - 1], yp = n[p + 1];
+    if (y0 <= 0 || ym > y0 || yp > y0) return -1;
+    var c = (ym + yp) / (2 * y0), d;
+    if (c > -1 && c < 1) { var w = Math.acos(c); d = Math.atan((yp - ym) / (2 * y0 * Math.sin(w))) / w; }
+    else { var den = ym - 2 * y0 + yp; d = den < 0 ? 0.5 * (ym - yp) / den : 0; }
+    if (d > 0.5) d = 0.5; else if (d < -0.5) d = -0.5;
+    this.pv = y0;
+    return p + d;
+  };
+  Mpm.prototype.refine = function (p) {
+    var T1 = this.peakAt(p); if (T1 <= 0) return p;
+    var num = T1, den = 1, n0 = this.pv; // least squares through the origin over multiples j*T
+    for (var j = 2; j * T1 < this.tMax - 2; j++) {
+      var tj = this.peakAt(j * num / den);
+      if (tj <= 0 || this.pv < 0.6 * n0 || Math.abs(tj - j * num / den) > 0.6) break;
+      num += j * tj; den += j * j;
+    }
+    return num / den;
+  };
+  // value of the NSDF (peak) near lag t, for octave checks
+  Mpm.prototype.valueNear = function (t) { var q = this.peakAt(t); return q > 0 ? this.pv : 0; };
+  var mpmShared = null;
+
   // ---------------------------------------------------------------- polyphase-free halfband decimator
   var HB = (function () {
     var n = 31, h = new Float32Array(n), s = 0, i;
@@ -397,6 +530,9 @@
     this.prevL = new Float32Array(this.an.NH + 2); this.prevL2 = new Float32Array(this.an.NH + 2);
     this.lastOnset = -1000; this.lastFire = -1000; this.odH = new Float32Array(31); this.odS = new Float32Array(31); this.odPrev = 0; this.prevMax = -200; this.prevMax2 = -200; this.maxHold = -200;
     this.poly = opts.polyphonic !== false; this.muted = !!opts.muted; this.holdMax = 14;
+    // tuner stream
+    this.mpm = new Mpm(); this.onPitch = opts.onPitch || null; this.pitchEvery = Math.max(1, Math.round(0.032 / this.hopSec));
+    this.tunF = 0; this.tunAlt = 0; this.tunGap = 99; this.tunOn = -1; this.tunStable = 0;
     this.level = 0; this.rmsAcc = 0; this.rmsN = 0; this.top = null;
     this.setSensitivity(opts.sensitivity == null ? 0.5 : opts.sensitivity);
   }
@@ -456,6 +592,7 @@
     else if (t - this.lastOnset <= 3 && od > this.onsetOd) this.onsetOd = od;
     this.odPrev = od;
     var tmpL = this.prevL2; this.prevL2 = this.prevL; this.prevL = tmpL; tmpL.set(L);
+    if (this.onPitch && t % this.pitchEvery === 0) this.tuner();
     // per-note energy history
     var hp = t % HL, Eh = this.Eh, Eo = an.Eo;
     for (mi = 0; mi < NN; mi++) Eh[mi * HL + hp] = Eo[mi];
@@ -520,6 +657,33 @@
     for (i = 0; i < an.nSel; i++) { mi = an.sel[i] - LO; if (mi >= 0 && mi < NN && this.active[mi] && !this.silent[mi] && an.selS[i] > topS) { topS = an.selS[i]; top = mi; } }
     this.top = top >= 0 ? LO + top : null;
   };
+  // monophonic tuner readout (~30/s): MPM on the analysis window + octave hysteresis + light smoothing
+  Tracker.prototype.tuner = function () {
+    var mp = this.mpm, fs = this.fs, p = null, since = this.frame - this.lastOnset;
+    // right after an attack analyse only the part of the window that follows it (at least half a window)
+    var len = Math.min(this.N, Math.max(this.N >> 1, (since + 1) * this.H));
+    if (!this.muted && since >= 3 && mp.run(this.ring, (this.wp + this.N - len) % this.N, len, fs, 60, 1400) && mp.clarity >= (since < 10 ? 0.9 : 0.5) && mp.rms > 1e-4) {
+      var f = fs / mp.T, c = mp.clarity, lf = this.tunF, fresh = this.lastOnset !== this.tunOn;
+      this.tunOn = this.lastOnset;
+      if (lf && this.tunGap <= 3) {
+        var r = 1200 * Math.log(f / lf) / Math.LN2, q = 0;
+        if (Math.abs(r - 1200) < 70) q = 2; else if (Math.abs(r + 1200) < 70) q = 0.5;
+        if (q && !fresh && this.tunStable >= 4 && this.tunAlt < 8) {
+          // octave jump without a new attack: keep the established octave while it is still well supported
+          var ta = fs / lf, v = mp.valueNear(ta);
+          if (v >= 0.8 * c) { var Ta = mp.refine(Math.round(ta)); if (Ta > 0) { f = fs / Ta; this.tunAlt++; } }
+          else this.tunAlt = 0;
+        } else this.tunAlt = 0;
+        var dc = 1200 * Math.log(f / lf) / Math.LN2;
+        if (Math.abs(dc) < 15 && !fresh) f = lf * Math.pow(2, (Math.abs(dc) < 6 ? 0.35 : 0.6) * dc / 1200);
+        this.tunStable = Math.abs(dc) < 30 && c >= 0.9 ? this.tunStable + 1 : 0;
+      } else { this.tunAlt = 0; this.tunStable = 0; }
+      this.tunF = f; this.tunGap = 0;
+      var a4 = this.an.a4, mf = 69 + 12 * Math.log(f / a4) / Math.LN2, mr = Math.round(mf);
+      p = { freq: f, midi: mr, cents: (mf - mr) * 100, clarity: c };
+    } else if (++this.tunGap > 3) { this.tunF = 0; this.tunStable = 0; }
+    try { this.onPitch(p, this.time()); } catch (e) { if (root.console) console.error(e); }
+  };
   Tracker.prototype.startNote = function (ev, mi, E, t, quiet) {
     this.active[mi] = 1; this.peakE[mi] = E; this.trough[mi] = E; this.onF[mi] = t; this.lowCnt[mi] = 0; this.lastFire = t;
     if (quiet) { this.silent[mi] = 1; return; }
@@ -555,6 +719,12 @@
     }
     out.sort(function (a, b) { return b.confidence - a.confidence; });
     return out;
+  };
+  PitchListener.detectPitch = function (frame, sampleRate) {
+    if (!frame || frame.length < 64) return null;
+    var mp = mpmShared || (mpmShared = new Mpm());
+    if (!mp.run(frame, 0, frame.length, sampleRate, 60, 1400)) return null;
+    return { freq: sampleRate / mp.T, clarity: Math.round(mp.clarity * 1000) / 1000 };
   };
   PitchListener.createTracker = function (sampleRate, opts) {
     var tr = new Tracker(sampleRate, opts);

@@ -189,12 +189,19 @@
   }
 
   /* ---- tab assignment for imported notes (midi only) ----
-     notes: [{t,d,midi,...}] -> same notes with s,f. Groups simultaneous notes into chords; for each group, enumerates
-     string/fret assignments (one note per string) and runs a Viterbi pass that minimizes hand movement and stretch. */
+     notes: [{t,d,midi,...}] -> same notes with s,f (out.dropped = notes that had to be left out).
+     Simultaneous notes (onsets within 0.04 beat) form a group. For each group every string/fret assignment is
+     enumerated (one note per string) and filtered to what a hand can actually hold: a 4-fret window (5 above fret 7)
+     and a real fingering (four fingers + index barre, via PA.chordlib.fingerFrets when the chord library is loaded).
+     Groups that match a chord-library voicing get a bonus, so chords come out in their usual shapes. A Viterbi pass
+     then picks the sequence that keeps the hand still, prefers open position (beginners), keeps single-note lines on
+     neighbouring strings and avoids cutting off a note that is still ringing on the same string. Groups that cannot
+     be played at all lose inner notes (doubled pitch classes first) until they can. */
   function assignFrets(notes, opts) {
     opts = opts || {};
     var tu = tuning(opts.tuning), capo = opts.capo || 0, maxFret = opts.maxFret || 19;
     var lo = tu[0] + capo, hi = tu[5] + capo + maxFret;
+    var CL = PA.chordlib && PA.chordlib.fingerFrets ? PA.chordlib : null;
     var src = notes.slice().sort(function (a, b) { return a.t - b.t || a.midi - b.midi; });
     var keep = [], dropped = 0;
     // fold notes out of range by octaves
@@ -204,7 +211,7 @@
       while (m > hi) m -= 12;
       keep.push(Object.assign({}, n, { midi: m, octaveShifted: m !== n.midi }));
     });
-    // group by onset (within 30 ms-ish: 0.04 beat)
+    // group by onset (within 0.04 beat)
     var groups = [];
     keep.forEach(function (n) {
       var g = groups[groups.length - 1];
@@ -212,46 +219,134 @@
         if (!g.notes.some(function (x) { return x.midi === n.midi; })) g.notes.push(n); else dropped++;
       } else groups.push({ t: n.t, notes: [n] });
     });
-    // candidate positions per note
     function positions(m) {
       var out = [];
       for (var i = 0; i < 6; i++) { var f = m - tu[i] - capo; if (f >= 0 && f <= maxFret) out.push({ s: 6 - i, f: f }); }
       return out;
     }
+    function playable(a) {
+      var fr = [], frets = [-1, -1, -1, -1, -1, -1];
+      a.forEach(function (p) { frets[6 - p.s] = p.f; if (p.f > 0) fr.push(p.f); });
+      if (fr.length < 2) return { frets: frets, cost: 0 };
+      var mn = Math.min.apply(null, fr), mx = Math.max.apply(null, fr);
+      if (mx - mn > (mn >= 7 ? 4 : 3) + (fr.length === 2 ? 1 : 0)) return null;
+      if (fr.length >= 3) {
+        if (CL) { var fg = CL.fingerFrets(frets); return fg ? { frets: frets, cost: fg.cost } : null; }
+        if (fr.length > 4) return null;
+      }
+      return { frets: frets, cost: (mx - mn) * 0.4 };
+    }
+    // chord-library shapes containing exactly these notes
+    function shapeKeys(ns) {
+      var keys = {};
+      if (!CL || ns.length < 3 || !PA.theory || !CL.voicings) return keys;
+      var rel = ns.map(function (n) { return n.midi - capo; });
+      PA.theory.detectChord(rel).slice(0, 3).forEach(function (c) {
+        CL.voicings(c.name, { tuning: tu, limit: 8 }).forEach(function (v, rank) {
+          var pos = [], used = {};
+          for (var k = 0; k < rel.length; k++) {
+            var hit = -1;
+            for (var i = 0; i < 6; i++) if (!used[i] && v.frets[i] >= 0 && tu[i] + v.frets[i] === rel[k]) { hit = i; break; }
+            if (hit < 0) return;
+            used[hit] = 1; pos.push((6 - hit) + ':' + v.frets[hit]);
+          }
+          var key = pos.join(',');
+          var bonus = rank === 0 ? 1.5 : rank < 3 ? 1.0 : 0.6;
+          if (!keys[key] || keys[key] < bonus) keys[key] = bonus;
+        });
+      });
+      return keys;
+    }
     function options(g) {
-      var ns = g.notes.slice(0, 6).sort(function (a, b) { return a.midi - b.midi; });
+      var ns = g.notes.slice().sort(function (a, b) { return a.midi - b.midi; });
+      if (ns.length > 6) { dropped += ns.length - 6; ns = thin(ns, 6); }
       var res = [];
       (function rec(i, used, acc) {
-        if (res.length > 400) return;
+        if (res.length > 600) return;
         if (i === ns.length) { res.push(acc.slice()); return; }
         positions(ns[i].midi).forEach(function (p) {
           if (used[p.s]) return;
           used[p.s] = 1; acc.push(p); rec(i + 1, used, acc); acc.pop(); used[p.s] = 0;
         });
       })(0, {}, []);
-      if (!res.length && ns.length > 1) { // too many notes: drop the middle ones until it fits
-        g.notes = [ns[0], ns[ns.length - 1]]; dropped += ns.length - 2;
-        return options(g);
-      }
-      return res.map(function (a) {
+      var shapes = shapeKeys(ns);
+      var opts2 = [];
+      res.forEach(function (a) {
+        var pl = playable(a);
+        if (!pl) return;
         var fr = a.filter(function (p) { return p.f > 0; }).map(function (p) { return p.f; });
         var mn = fr.length ? Math.min.apply(null, fr) : 0, mx = fr.length ? Math.max.apply(null, fr) : 0;
-        var span = mx - mn;
-        var cost = (span > 4 ? (span - 4) * 6 + 4 : span) * 1.2 + (fr.length ? mn * 0.06 : 0) + (mx > 12 ? (mx - 12) * 0.15 : 0);
-        return { pos: a, center: fr.length ? (mn + mx) / 2 : null, cost: cost, ns: ns };
+        var opens = a.length - fr.length;
+        var cost = pl.cost * 0.5 + mn * 0.07 + (mx > 12 ? (mx - 12) * 0.25 : 0) - opens * (mx <= 5 ? 0.12 : -0.05);
+        if (a.length >= 2) {   // strings skipped inside a chord are hard to strum
+          var ss = a.map(function (p) { return p.s; }), top = Math.min.apply(null, ss), bot = Math.max.apply(null, ss);
+          cost += (bot - top + 1 - a.length) * 0.4;
+        }
+        var key = a.map(function (p) { return p.s + ':' + p.f; }).join(',');
+        if (shapes[key]) cost -= shapes[key];
+        opts2.push({ pos: a, center: fr.length ? (mn + mx) / 2 : null, cost: cost, ns: ns, t: g.t });
       });
+      if (!opts2.length && ns.length > 1 && !g.compressed) {
+        // piano-style spread (low bass + high melody): keep the melody, move the bass and inner notes up by octaves
+        // until the chord fits in one hand position, then try again
+        g.compressed = true;
+        var c = compress(ns);
+        if (c) { g.notes = c; return options(g); }
+      }
+      if (!opts2.length && ns.length > 1) {   // still unplayable together: leave out one inner note and retry
+        g.notes = thin(ns, ns.length - 1); dropped++;
+        return options(g);
+      }
+      opts2.sort(function (x, y) { return x.cost - y.cost; });
+      return opts2.slice(0, 80);
+    }
+    function compress(ns) {
+      var top = ns[ns.length - 1].midi, b = ns[0].midi, changed = false, out = [], seen = {};
+      while (top - b > 19) { b += 12; changed = true; }
+      ns.forEach(function (n, k) {
+        var m = k === 0 ? b : n.midi;
+        if (k > 0 && k < ns.length - 1) { while (m < b) m += 12; while (m > top) m -= 12; }
+        if (m < b || seen[m]) return;
+        seen[m] = true;
+        if (m !== n.midi) changed = true;
+        out.push(Object.assign({}, n, { midi: m, octaveShifted: n.octaveShifted || m !== n.midi }));
+      });
+      out.sort(function (x, y) { return x.midi - y.midi; });
+      return changed ? out : null;
+    }
+    // keep bass and top note; drop inner notes whose pitch class is doubled first, then the inner note nearest the bass;
+    // two notes that can never sound together (e.g. E2 + F2, both only on string 6): keep the upper one
+    function thin(ns, n) {
+      ns = ns.slice();
+      if (n < 2 && ns.length === 2) return ns.slice(1);
+      while (ns.length > n && ns.length > 2) {
+        var pcs = {}, idx = -1;
+        ns.forEach(function (x) { pcs[x.midi % 12] = (pcs[x.midi % 12] || 0) + 1; });
+        for (var k = 1; k < ns.length - 1; k++) if (pcs[ns[k].midi % 12] > 1) { idx = k; break; }
+        if (idx < 0) idx = 1;
+        ns.splice(idx, 1);
+      }
+      return ns;
     }
     var layers = groups.map(options);
     // viterbi
     var prev = null;
-    layers.forEach(function (opt, li) {
+    layers.forEach(function (opt) {
       opt.forEach(function (o) {
         if (!prev) { o.acc = o.cost + (o.center === null ? 0 : o.center * 0.08); o.back = -1; return; }
         var best = Infinity, bi = -1;
         prev.forEach(function (p, pi) {
           var move = 0;
           if (o.center !== null && p.handAt !== null) move = Math.abs(o.center - p.handAt);
-          var c = p.acc + move * 0.9 + (move > 5 ? 2 : 0);
+          var c = p.acc + move * 0.6 + (move > 4 ? 1.5 : 0);
+          if (o.pos.length === 1 && p.pos.length === 1) {   // single-note lines: stay on neighbouring strings
+            var ds = Math.abs(o.pos[0].s - p.pos[0].s);
+            if (ds > 1) c += (ds - 1) * 0.35;
+          }
+          for (var a = 0; a < p.pos.length; a++) {          // a note still ringing on a string we need is cut off
+            var pn = p.ns[a];
+            if (pn.t + pn.d > o.t + 0.05) for (var b = 0; b < o.pos.length; b++) if (o.pos[b].s === p.pos[a].s) c += 0.6;
+          }
           if (c < best) { best = c; bi = pi; }
         });
         o.acc = best + o.cost; o.back = bi;
@@ -260,13 +355,14 @@
         var p = prev && o.back >= 0 ? prev[o.back] : null;
         o.handAt = o.center !== null ? o.center : (p ? p.handAt : null);
       });
-      prev = opt;
+      if (opt.length) prev = opt;
     });
     var out = [];
     if (prev && prev.length) {
       var bi = 0;
       prev.forEach(function (o, i) { if (o.acc < prev[bi].acc) bi = i; });
       for (var li = layers.length - 1; li >= 0; li--) {
+        if (!layers[li].length) continue;
         var o = layers[li][bi];
         o.ns.forEach(function (n, k) { out.push(Object.assign({}, n, { s: o.pos[k].s, f: o.pos[k].f })); });
         bi = o.back;

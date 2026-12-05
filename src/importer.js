@@ -1,11 +1,21 @@
 /*
- * Keystone Piano — song importer (src/importer.js)
+ * Keystone Guitar — song importer (src/importer.js) -> PA.importer
  *
- * PA.importer.fromMidi(arrayBuffer, fileName)      -> Score
- * PA.importer.fromMusicXML(xmlString, fileName)    -> Score
- * await PA.importer.fromFile(file, {onProgress})   -> Score   (.mid .midi .kar .musicxml .xml .mxl + audio)
- * await PA.importer.fromAudio(file, {onProgress})  -> Score   (approximate transcription, score.approximate = true)
- * PA.importer.audioEngineInfo()                    -> { engine: 'basic-pitch'|'builtin', ready, modelUrl, backend, ... }
+ * Every importer returns a guitar Score (SPEC "Normalized score"):
+ *   { title, composer, bpm, timeSig, key, tuning:[midi x6], capo, totalBeats,
+ *     notes:[{t,d,s,f,dead,midi,tech,bend,release,vib,finger,accent,dir,vel}], chords:[{t,d,symbol,voicing}],
+ *     strums:[{t,dir,symbol,mute}], approximate, approximateRhythm, warnings:[...], source, kind, ... }
+ *
+ * PA.importer.fromMidi(arrayBuffer, fileName, {parts, tuning, capo})  -> Score   (guitar tracks if any, else all melodic tracks)
+ * PA.importer.midiParts(arrayBuffer)                  -> [{id, name, program, instrument, channel, isGuitar, isDrums, notes}]
+ * PA.importer.fromMusicXML(xmlString, fileName)       -> Score   (uses <technical><string>/<fret> when present, reads <harmony>)
+ * PA.importer.fromTabText(text, {fileName, bpm, timeSig}) -> Score  (plain-text ASCII tab, rhythm inferred from spacing)
+ * PA.importer.fromChordSheet(text, {fileName, bpm, strum}) -> Score (chords over lyrics, or ChordPro [G] inline chords)
+ * PA.importer.fromText(text, opts)                    -> Score   (pasted text: tab, chord sheet, GTab or MusicXML)
+ * await PA.importer.fromFile(file, {onProgress})      -> Score   (.mid .midi .kar .musicxml .xml .mxl, audio, .txt .tab .crd .chopro .pro)
+ * await PA.importer.fromAudio(file, {onProgress})     -> Score   (approximate transcription, score.approximate = true)
+ * PA.importer.toSong(score)                           -> song object (GTab `tab`, chord lane `chords`) for PA.guitar.songToScore
+ * PA.importer.audioEngineInfo()                       -> { engine: 'basic-pitch'|'builtin', ready, modelUrl, backend, ... }
  *
  * Audio transcription engine
  * --------------------------
@@ -16,11 +26,11 @@
  * below on typed arrays.
  *   Portions ported from basic-pitch-ts: Copyright 2022 Spotify AB, Licensed under the Apache License,
  *   Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Changes: typed arrays, an equivalent but faster
- *   "melodia trick" loop, exact window-hop time mapping, tunable thresholds, and defaults re-tuned for piano
- *   (onset 0.6 / frame 0.3 / min 5 frames / no melodia trick: note F1 on held-out MAESTRO piano 0.72 -> 0.84).
+ *   "melodia trick" loop, exact window-hop time mapping, tunable thresholds, and defaults re-tuned for guitar
+ *   (see config.bp below and test/importer/audio.test.js).
  * Model files (TF.js graph model converted by Spotify; 174.5 kB JSON + 742.4 kB weights), shipped next to
- * index.html: models/basic-pitch/model.json + models/basic-pitch/group1-shard1of1.bin. Pages opened from disk
- * (file://) can't fetch relative files, so they fall back to the same files on cdn.jsdelivr.net (MODEL_CDN_URL).
+ * index.html: models/basic-pitch/model.json + models/basic-pitch/weights.json (weights base64-encoded). Pages opened
+ * from disk (file://) can't fetch relative files, so they fall back to the same model on cdn.jsdelivr.net (MODEL_CDN_URL).
  *
  * TensorFlow.js: tested with @tensorflow/tfjs 4.22.0, UMD build dist/tf.min.js (PA.importer.TFJS_URL, loaded with
  * Subresource Integrity). It is injected as a <script> tag lazily, only when the user imports an audio file.
@@ -28,11 +38,18 @@
  * Fallback: a built-in, dependency-free polyphonic transcriber (log-frequency STFT, harmonic-sum pitch salience
  * with iterative harmonic cancellation, per-pitch spectral-flux onsets, same note tracker as Basic Pitch).
  *
- * Tests, tuning scripts and accuracy numbers: test/importer/ (run_tests.js).
+ * After transcription / parsing, midi-only notes become tab with PA.guitar.assignFrets (open position preferred,
+ * chord-library shapes, no impossible stretches); notes outside the guitar's range are folded by octaves and
+ * piano-style chords are thinned to six notes (bass + melody + chord tones). Every such change is reported in
+ * score.warnings.
+ *
+ * Tests: test/importer/ (node test/importer/run.js).
  */
 (function () {
   'use strict';
-  var PA = window.PA = window.PA || {};
+  var root = typeof window !== 'undefined' ? window : globalThis;
+  var PA = root.PA = root.PA || {};
+  var window = root; // browser globals used below (tf, AudioContext, ...) resolve on globalThis under Node tests
 
   var TFJS_VERSION = '4.22.0';
   var TFJS_URL = 'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@' + TFJS_VERSION + '/dist/tf.min.js';
@@ -43,7 +60,7 @@
   var MODEL_LOCAL_URL = 'models/basic-pitch/model.json';
   var MODEL_CDN_URL = 'https://cdn.jsdelivr.net/npm/@spotify/basic-pitch@' + BASIC_PITCH_VERSION + '/model/model.json';
 
-  var LOW = 21, HIGH = 108;
+  var LOW = 21, HIGH = 108;   // piano range: the transcription model's 88 output pitches
 
   /* ------------------------------------------------------------------ helpers */
 
@@ -80,115 +97,219 @@
     return minor ? MINOR_KEYS[i] + ' minor' : MAJOR_KEYS[i] + ' major';
   }
 
-  function sortNotes(notes) {
-    notes.sort(function (a, b) { return a.t - b.t || a.midi - b.midi; });
+  /* ------------------------------------------------------- guitar conversion */
+
+  function GU() { return PA.guitar; }
+  function TH() { return PA.theory; }
+
+  function tuningName(tun) {
+    var T = GU().TUNINGS, ids = Object.keys(T);
+    for (var i = 0; i < ids.length; i++) {
+      var m = GU().tuning(ids[i]);
+      if (m.every(function (x, k) { return x === tun[k]; })) return ids[i];
+    }
+    return null;
+  }
+
+  var GUITAR = { maxFret: 19, maxNotes: 6, chordEps: 0.08 };
+
+  /* keep the bass and the top (melody) note, then add the inner notes that bring new pitch classes (chord tones),
+     from the top down, then doubled notes, until `max` notes */
+  function thinChord(ns, max) {
+    if (ns.length <= max) return ns;
+    var sorted = ns.slice().sort(function (a, b) { return a.midi - b.midi; });
+    var keep = [sorted[0], sorted[sorted.length - 1]], pcs = {};
+    keep.forEach(function (n) { pcs[n.midi % 12] = 1; });
+    var inner = sorted.slice(1, -1).reverse();
+    inner.forEach(function (n) { if (keep.length < max && !pcs[n.midi % 12]) { keep.push(n); pcs[n.midi % 12] = 1; } });
+    inner.forEach(function (n) { if (keep.length < max && keep.indexOf(n) < 0) keep.push(n); });
+    return keep.sort(function (a, b) { return a.midi - b.midi; });
+  }
+
+  /**
+   * Midi-only notes [{midi, t, d, vel}] (t, d in beats) -> playable guitar notes with string/fret.
+   * Folds notes into the guitar's range, snaps near-simultaneous onsets (strums, humanised chords) together,
+   * thins chords to six notes, assigns strings/frets and shortens notes cut off by the next note on the same string.
+   */
+  function guitarize(notes, opts) {
+    opts = opts || {};
+    var tun = GU().tuning(opts.tuning), capo = opts.capo || 0, maxFret = opts.maxFret || GUITAR.maxFret;
+    var lo = tun[0] + capo, hi = tun[5] + capo + maxFret;
+    var warnings = [], folded = 0, thinned = 0, thinnedNotes = 0;
+    var src = [];
+    notes.forEach(function (n) {
+      if (!(n.d > 0) || !isFinite(n.midi) || !isFinite(n.t)) return;
+      var m0 = Math.round(n.midi), m = m0;
+      while (m < lo) m += 12;
+      while (m > hi) m -= 12;
+      if (m !== m0) folded++;
+      src.push({ midi: m, t: Math.max(0, n.t), d: n.d, vel: n.vel == null ? 0.8 : n.vel, at: n.t, accent: !!n.accent });
+    });
+    src.sort(function (a, b) { return a.t - b.t || a.midi - b.midi; });
+    var eps = opts.chordEps == null ? GUITAR.chordEps : opts.chordEps;
+    var groups = [];
+    src.forEach(function (n) {
+      var g = groups[groups.length - 1];
+      if (g && n.t - g.t0 <= eps) g.notes.push(n); else groups.push({ t0: n.t, notes: [n] });
+    });
+    var flat = [];
+    groups.forEach(function (g) {
+      var ns = g.notes, dir = null;
+      if (ns.length >= 3) {
+        // arpeggiated onsets: low-to-high = down strum, high-to-low = up strum
+        var byT = ns.slice().sort(function (a, b) { return a.at - b.at; });
+        if (byT[byT.length - 1].at - byT[0].at > 0.015) {
+          var up = 0, down = 0;
+          for (var k = 1; k < byT.length; k++) { if (byT[k].midi > byT[k - 1].midi) down++; else if (byT[k].midi < byT[k - 1].midi) up++; }
+          if (down >= 2 * up && down > 0) dir = 'D'; else if (up >= 2 * down && up > 0) dir = 'U';
+        }
+      }
+      var byM = {};
+      ns.forEach(function (n) { n.t = g.t0; var p = byM[n.midi]; if (!p || n.d > p.d) byM[n.midi] = n; });
+      ns = Object.keys(byM).map(function (k) { return byM[k]; });
+      if (ns.length > GUITAR.maxNotes) { thinned++; thinnedNotes += ns.length - GUITAR.maxNotes; ns = thinChord(ns, GUITAR.maxNotes); }
+      ns.forEach(function (n) { n.dir = ns.length >= 3 ? dir : null; flat.push(n); });
+    });
+    var assigned = GU().assignFrets(flat, { tuning: tun, capo: capo, maxFret: maxFret });
+    var dropped = assigned.dropped || 0;
+    var moved = assigned.filter(function (n) { return n.octaveShifted; }).length;
+    // one string sounds one note: a new note on a string ends the previous one
+    var byS = {};
+    assigned.forEach(function (n) { (byS[n.s] = byS[n.s] || []).push(n); });
+    Object.keys(byS).forEach(function (s) {
+      var list = byS[s].sort(function (a, b) { return a.t - b.t; });
+      for (var i = 0; i + 1 < list.length; i++) if (list[i].t + list[i].d > list[i + 1].t) list[i].d = Math.max(0.0625, list[i + 1].t - list[i].t);
+    });
+    if (folded) warnings.push(folded + (folded === 1 ? ' note was' : ' notes were') + " outside the guitar's range and moved by an octave.");
+    if (thinned) warnings.push('This music has piano-style chords with more than six notes at once. ' + thinned + (thinned === 1 ? ' chord was' : ' chords were') +
+      ' thinned to six notes (bass, melody and the main chord tones; ' + thinnedNotes + ' notes left out).');
+    if (moved) warnings.push(moved + (moved === 1 ? ' chord note was' : ' chord notes were') + ' moved by an octave so ' + (moved === 1 ? 'its chord fits' : 'the chords fit') + ' in one hand position.');
+    if (dropped) warnings.push(dropped + (dropped === 1 ? ' note' : ' notes') + " couldn't be fingered together with the notes around " + (dropped === 1 ? 'it' : 'them') + ' and ' + (dropped === 1 ? 'was' : 'were') + ' left out.');
+    var out = assigned.map(function (n) {
+      return noteObj(n.t, n.d, n.s, n.f, tun, capo, { vel: n.vel, dir: n.dir || null, accent: n.accent });
+    });
+    return { notes: out, warnings: warnings, folded: folded, thinned: thinned, dropped: dropped, moved: moved };
+  }
+
+  function noteObj(t, d, s, f, tun, capo, x) {
+    x = x || {};
+    var dead = f === 'x' || x.dead;
+    return {
+      t: r6(t), d: r6(d), s: s, f: dead ? 'x' : f, dead: !!dead,
+      midi: dead ? null : tun[6 - s] + (capo || 0) + f,
+      tech: x.tech || null, bend: x.bend || 0, release: !!x.release, vib: !!x.vib,
+      finger: x.finger || null, accent: !!x.accent, dir: x.dir || null,
+      vel: Math.round((x.vel == null ? 0.8 : clamp(x.vel, 0.05, 1)) * 1000) / 1000
+    };
+  }
+
+  function sortTab(notes) {
+    notes.sort(function (a, b) { return a.t - b.t || b.s - a.s; });
     return notes;
   }
 
-  function makeScore(meta, notes) {
-    notes = notes.filter(function (n) { return n.d > 0 && n.midi >= LOW && n.midi <= HIGH; });
-    notes.forEach(function (n) {
-      n.t = r6(n.t); n.d = r6(n.d);
-      if (n.hand !== 'L') n.hand = 'R';
-      if (n.finger == null || !(n.finger >= 1 && n.finger <= 5)) n.finger = null;
-      if (!(n.vel >= 0 && n.vel <= 1)) n.vel = 0.8;
-      n.vel = Math.round(n.vel * 1000) / 1000;
+  /* chord lane entries -> clean [{t,d,symbol,voicing}] with durations up to the next chord / total */
+  function finishLane(list, total) {
+    list = list.filter(function (c) { return c && isFinite(c.t); }).sort(function (a, b) { return a.t - b.t; });
+    var out = [];
+    list.forEach(function (c, i) {
+      var d;
+      if (i + 1 < list.length) d = list[i + 1].t - c.t;
+      else d = c.d != null ? c.d : total > c.t + 1e-6 ? total - c.t : 4;
+      if (d <= 1e-6) return;
+      out.push({ t: r6(c.t), d: r6(d), symbol: c.symbol || null, voicing: c.voicing == null ? null : c.voicing });
     });
-    sortNotes(notes);
+    return out;
+  }
+
+  function barBeats(timeSig) { return timeSig[0] * 4 / timeSig[1]; }
+
+  /** Build the final Score object. */
+  function guitarScore(meta, notes, extra) {
+    extra = extra || {};
+    var tun = meta.tuning || GU().tuning('standard');
+    var timeSig = meta.timeSig || [4, 4], bb = barBeats(timeSig);
+    sortTab(notes);
     var end = 0;
     notes.forEach(function (n) { if (n.t + n.d > end) end = n.t + n.d; });
+    (extra.chords || []).forEach(function (c) { if (c.t + c.d > end) end = c.t + c.d; });
+    end = Math.max(end, meta.totalBeats || 0);
+    var total = r6(Math.ceil(end / bb - 1e-6) * bb);
+    var chords = extra.chords || [];
     var score = {
       title: meta.title || 'Imported song',
       composer: meta.composer || '',
-      bpm: meta.bpm > 0 ? Math.round(meta.bpm * 100) / 100 : 120,
-      timeSig: meta.timeSig || [4, 4],
+      bpm: meta.bpm > 0 ? Math.round(meta.bpm * 100) / 100 : 90,
+      timeSig: timeSig,
       key: meta.key || null,
-      totalBeats: r6(Math.max(end, meta.totalBeats || 0)),
-      notes: notes
+      tuning: tun.slice(),
+      tuningName: tuningName(tun),
+      capo: meta.capo || 0,
+      totalBeats: total,
+      notes: notes,
+      chords: chords,
+      strums: extra.strums || [],
+      approximate: !!meta.approximate,
+      approximateRhythm: !!meta.approximateRhythm,
+      warnings: meta.warnings || [],
+      source: meta.source || null,
+      kind: meta.kind || guessKind(notes, chords)
     };
     if (meta.extra) Object.keys(meta.extra).forEach(function (k) { score[k] = meta.extra[k]; });
     return score;
   }
-
-  /* ------------------------------------------------------------ hand split */
-
-  var RIGHT_RE = /(^|[^a-z])(right|rh|r\.h\.?|treble|upper|melody|lead|soprano|top|primo|diskant)([^a-z]|$)|^r$/i;
-  var LEFT_RE = /(^|[^a-z])(left|lh|l\.h\.?|bass|lower|accomp|accompaniment|bottom|secondo|alto clef)([^a-z]|$)|^l$/i;
-  function handFromName(name) {
-    if (!name) return null;
-    var r = RIGHT_RE.test(name), l = LEFT_RE.test(name);
-    if (r && !l) return 'R';
-    if (l && !r) return 'L';
-    return null;
+  function guessKind(notes, chords) {
+    if (!notes.length) return 'chords';
+    var on = {}, multi = 0, n = 0;
+    notes.forEach(function (x) { var k = Math.round(x.t * 1000); on[k] = (on[k] || 0) + 1; });
+    Object.keys(on).forEach(function (k) { n++; if (on[k] >= 2) multi++; });
+    if (multi / n > 0.25) return 'fingerstyle';
+    return 'melody';
   }
 
-  /**
-   * Assigns n.hand ('R'/'L') to every note following the music: notes are grouped by onset, each group is split
-   * at the cheapest point (hand span, number of fingers, distance to each hand's running centre, notes already
-   * held, a soft bias around middle C). eps = onset tolerance in the notes' time unit.
-   */
-  var SPLIT = { wc: 0.15, wr: 0.15, wg: 0.8, gap: 7, mean: true, ws: 1, rb: 60, rbw: 1, lb: 66, lbw: 0.6 }; // weights tuned on test/importer hand-labelled pieces
-  function splitHands(notes, eps) {
-    if (!notes.length) return notes;
-    eps = eps || 0.02;
-    var sorted = notes.slice().sort(function (a, b) { return a.t - b.t || a.midi - b.midi; });
-    var rc = 67, lc = 50, rRange = null, lRange = null;
-    var held = { R: [], L: [] };
-    var i = 0;
-    function cost(S, hand, t) {
-      var h = held[hand].filter(function (n) { return n.t + n.d > t + eps; });
-      held[hand] = h;
-      if (!S.length) return 0;
-      var all = S.concat(h.map(function (n) { return n.midi; }));
-      var lo = Math.min.apply(null, all), hi = Math.max.apply(null, all);
-      var span = hi - lo, c = 0;
-      var sSpan = S[S.length - 1] - S[0];
-      if (sSpan > 12) c += (sSpan - 12) * SPLIT.ws; // one hand spans about an octave (a tenth at most)
-      if (sSpan > 16) c += 60;
-      if (span > 14) c += (span - 14) * 0.6;       // ... including keys it is still holding
-      if (S.length > 5) c += 80 * (S.length - 5);  // five fingers
-      if (all.length > 5) c += 6 * (all.length - 5);
-      var center = hand === 'R' ? rc : lc, rg = hand === 'R' ? rRange : lRange;
-      if (SPLIT.mean) c += Math.abs(S.reduce(function (a, b) { return a + b; }, 0) / S.length - center) * SPLIT.wc * Math.sqrt(S.length);
-      for (var k = 0; k < S.length; k++) {
-        var p = S[k];
-        if (!SPLIT.mean) c += Math.abs(p - center) * SPLIT.wc;
-        if (k > 0 && S[k] - S[k - 1] > SPLIT.gap) c += (S[k] - S[k - 1] - SPLIT.gap) * SPLIT.wg; // open spacing within one hand
-        if (rg) c += Math.min(p < rg[0] ? rg[0] - p : p > rg[1] ? p - rg[1] : 0, 14) * SPLIT.wr; // stay where the hand was
-        if (hand === 'R' && p < SPLIT.rb) c += (SPLIT.rb - p) * SPLIT.rbw;   // soft preference: right hand from middle C up,
-        if (hand === 'L' && p > SPLIT.lb) c += (p - SPLIT.lb) * SPLIT.lbw;   // left hand below ~F#4
-      }
-      return c;
+  /** Score -> song object ({tab, chords, strum, ...}) that PA.guitar.songToScore can rebuild. */
+  function toSong(score, opts) {
+    opts = opts || {};
+    var bb = barBeats(score.timeSig || [4, 4]);
+    var song = {
+      id: opts.id || ('import-' + String(score.title || 'song').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')),
+      title: score.title, composer: score.composer || '', level: opts.level || 3, style: opts.style || 'folk',
+      kind: score.kind || 'melody', bpm: Math.round(score.bpm), timeSig: (score.timeSig || [4, 4]).slice(),
+      key: score.key || null, tuning: score.tuningName || score.tuning.slice(), capo: score.capo || 0
+    };
+    if (score.notes.length) {
+      // GTab needs exact durations: quantise to 1/48 beat (covers 16ths and triplets)
+      var q = function (x) { return Math.round(x * 48) / 48; };
+      var ns = score.notes.map(function (n) { return Object.assign({}, n, { t: q(n.t), d: Math.max(1 / 48, q(n.d)) }); });
+      song.tab = GU().toTab(ns, { beatsPerBar: bb });
+      var tabBeats = GU().parseTab(song.tab).totalBeats;
+      if (tabBeats < score.totalBeats - 1e-6) song.tab += ' | r/' + fmtBeats(score.totalBeats - tabBeats);
     }
-    while (i < sorted.length) {
-      var t0 = sorted[i].t, g = [];
-      while (i < sorted.length && sorted[i].t - t0 <= eps) g.push(sorted[i++]);
-      g.sort(function (a, b) { return a.midi - b.midi; });
-      var P = g.map(function (n) { return n.midi; });
-      var best = 0, bestC = Infinity;
-      for (var k = 0; k <= P.length; k++) {
-        var c = cost(P.slice(0, k), 'L', t0) + cost(P.slice(k), 'R', t0);
-        if (c < bestC - 1e-9) { bestC = c; best = k; }
-      }
-      var L = g.slice(0, best), R = g.slice(best);
-      L.forEach(function (n) { n.hand = 'L'; held.L.push(n); });
-      R.forEach(function (n) { n.hand = 'R'; held.R.push(n); });
-      if (R.length) {
-        var mr = R.reduce(function (s, n) { return s + n.midi; }, 0) / R.length;
-        rc = 0.75 * rc + 0.25 * mr; rRange = [R[0].midi, R[R.length - 1].midi];
-      }
-      if (L.length) {
-        var ml = L.reduce(function (s, n) { return s + n.midi; }, 0) / L.length;
-        lc = 0.75 * lc + 0.25 * ml; lRange = [L[0].midi, L[L.length - 1].midi];
-      }
-      if (rc - lc < 7) { var mid = (rc + lc) / 2; rc = mid + 3.5; lc = mid - 3.5; }
+    if (score.chords && score.chords.length) {
+      var t = 0, toks = [];
+      score.chords.forEach(function (c) {
+        if (c.t > t + 1e-6) toks.push('N.C./' + fmtBeats(c.t - t));
+        toks.push((c.symbol || 'N.C.') + (c.voicing != null ? '@' + c.voicing : '') + '/' + fmtBeats(c.d));
+        t = c.t + c.d;
+      });
+      if (score.totalBeats > t + 1e-6) toks.push('N.C./' + fmtBeats(score.totalBeats - t));
+      song.chords = toks.join(' ');
+      if (score.strum) song.strum = score.strum;
     }
-    return notes;
+    if (score.lyrics && score.lyrics.length) song.lyrics = score.lyrics.map(function (l) { return { t: l.t, text: l.text }; });
+    if (score.sections && score.sections.length) song.sections = score.sections.slice();
+    return song;
+  }
+  function fmtBeats(d) {
+    var r = Math.round(d * 1e4) / 1e4, th = Math.round(d * 3);
+    if (Math.abs(d * 3 - th) < 1e-6 && Math.abs(d * 4 - Math.round(d * 4)) > 1e-6) return th + ':3';
+    return String(r);
   }
 
   /* ------------------------------------------------------------------ MIDI */
 
-  function fromMidi(arrayBuffer, fileName) {
+  /** Parse a Standard MIDI File into raw tracks (ticks). */
+  function parseMidiFile(arrayBuffer) {
     var b = toBytes(arrayBuffer);
     if (!b || b.length < 14) fail('This MIDI file is empty or too short to read.');
     function u32(p) { return ((b[p] << 24) >>> 0) + (b[p + 1] << 16) + (b[p + 2] << 8) + b[p + 3]; }
@@ -228,8 +349,8 @@
     if (!tracks.length) fail('This MIDI file contains no tracks.');
 
     function parseTrack(p, end) {
-      var tick = 0, status = 0, tr = { name: '', inst: '', notes: [], tempos: [], timeSigs: [], keySigs: [], texts: [], maxTick: 0 };
-      var active = {};
+      var tick = 0, status = 0, tr = { name: '', inst: '', notes: [], tempos: [], timeSigs: [], keySigs: [], texts: [], programs: {}, maxTick: 0 };
+      var active = {}, prog = {};
       function vlq() {
         var v = 0, c, n = 0;
         do { if (p >= end) return v; c = b[p++]; v = (v << 7) | (c & 0x7f); n++; } while ((c & 0x80) && n < 4);
@@ -269,53 +390,113 @@
         if (hi === 0x90 && d2 > 0) {
           var k = ch * 128 + d1, list = active[k] || (active[k] = []), restruck = false;
           if (list.length) { list.forEach(function (n) { n.endTick = tick; }); list.length = 0; restruck = true; }
-          var note = { ch: ch, key: d1, vel: d2, tick: tick, endTick: -1, restruck: restruck };
+          var note = { ch: ch, key: d1, vel: d2, tick: tick, endTick: -1, restruck: restruck, program: prog[ch] };
           list.push(note); tr.notes.push(note);
         } else if (hi === 0x80 || hi === 0x90) {
           noteOff(ch, d1, tick);
+        } else if (hi === 0xc0) {
+          prog[ch] = d1;
+          if (tr.programs[ch] === undefined) tr.programs[ch] = d1;
         }
       }
       tr.maxTick = tick;
       tr.notes.forEach(function (n) { if (n.endTick < 0) n.endTick = Math.max(tick, n.tick + 1); });
       return tr;
     }
+    return { tracks: tracks, format: format, smpte: smpte, ticksPerBeat: ticksPerBeat, ticksPerSec: ticksPerSec };
+  }
 
+  var GM_GUITARS = ['Nylon guitar', 'Steel guitar', 'Jazz guitar', 'Clean electric guitar', 'Muted electric guitar', 'Overdriven guitar', 'Distortion guitar', 'Guitar harmonics'];
+  var GM_FAMILIES = ['Piano', 'Chromatic percussion', 'Organ', 'Guitar', 'Bass', 'Strings', 'Ensemble', 'Brass', 'Reed', 'Pipe', 'Synth lead', 'Synth pad', 'Synth effects', 'Ethnic', 'Percussive', 'Sound effects'];
+  function gmName(p) { return p == null ? '' : p >= 24 && p <= 31 ? GM_GUITARS[p - 24] : GM_FAMILIES[p >> 3] || ''; }
+
+  /* (track, channel) pairs carrying notes */
+  function midiPartList(mf) {
+    var parts = [], map = {};
+    // a program change for a channel in another track (format 1 files sometimes keep them in track 0)
+    var chProg = {};
+    mf.tracks.forEach(function (tr) { Object.keys(tr.programs).forEach(function (ch) { if (chProg[ch] === undefined) chProg[ch] = tr.programs[ch]; }); });
+    mf.tracks.forEach(function (tr, ti) {
+      tr.notes.forEach(function (n) {
+        var key = ti + ':' + n.ch, part = map[key];
+        if (!part) {
+          var prg = n.program !== undefined ? n.program : chProg[n.ch];
+          var nm = (tr.name || tr.inst || '').trim();
+          part = map[key] = {
+            id: key, track: ti, channel: n.ch + 1, name: nm, program: prg === undefined ? null : prg,
+            instrument: n.ch === 9 ? 'Drums' : gmName(prg), isDrums: n.ch === 9, notes: 0, lowest: 127, highest: 0, raw: []
+          };
+          part.isGuitar = !part.isDrums && (prg !== undefined ? prg >= 24 && prg <= 31 : /guit|gtr|guitarra|gitarre|chitarra/i.test(nm));
+          parts.push(part);
+        }
+        part.notes++; part.raw.push(n);
+        if (n.key < part.lowest) part.lowest = n.key;
+        if (n.key > part.highest) part.highest = n.key;
+      });
+    });
+    return parts;
+  }
+
+  /** List the instrument parts of a MIDI file, so the UI can offer a choice. */
+  function midiParts(arrayBuffer) {
+    return midiPartList(parseMidiFile(arrayBuffer)).map(function (p) {
+      return { id: p.id, name: p.name, program: p.program, instrument: p.instrument, channel: p.channel, isGuitar: p.isGuitar, isDrums: p.isDrums, notes: p.notes, lowest: p.lowest, highest: p.highest };
+    });
+  }
+
+  /**
+   * MIDI -> guitar Score. Uses the guitar tracks (GM programs 24-31, or a track named "guitar") when the file has any,
+   * otherwise merges all melodic tracks (drums on channel 10 are always skipped). opts.parts = [part ids] overrides.
+   */
+  function fromMidi(arrayBuffer, fileName, opts) {
+    opts = opts || {};
+    var mf = parseMidiFile(arrayBuffer), tracks = mf.tracks, smpte = mf.smpte;
     var allTempos = [], timeSigs = [], keySigs = [];
     tracks.forEach(function (t) { allTempos = allTempos.concat(t.tempos); timeSigs = timeSigs.concat(t.timeSigs); keySigs = keySigs.concat(t.keySigs); });
     var bt = function (a, c) { return a.tick - c.tick; };
     allTempos.sort(bt); timeSigs.sort(bt); keySigs.sort(bt);
     var bpm = smpte ? 120 : allTempos.length ? 60e6 / allTempos[0].uspq : 120;
     if (!(bpm > 5 && bpm < 1000)) bpm = 120;
-    function toBeats(tick) { return smpte ? tick / ticksPerSec * 2 : tick / ticksPerBeat; }
+    function toBeats(tick) { return smpte ? tick / mf.ticksPerSec * 2 : tick / mf.ticksPerBeat; }
 
-    // parts = (track, channel) pairs that carry notes; channel 10 (index 9) is drums and ignored
-    var parts = [], partMap = {};
-    tracks.forEach(function (tr, ti) {
-      tr.notes.forEach(function (n) {
-        if (n.ch === 9) return;
-        var key = ti + ':' + n.ch;
-        var part = partMap[key];
-        if (!part) { part = partMap[key] = { name: tr.name || tr.inst || '', inst: tr.inst, notes: [] }; parts.push(part); }
+    var parts = midiPartList(mf), warnings = [];
+    var melodic = parts.filter(function (p) { return !p.isDrums; });
+    if (!melodic.length) fail('This MIDI file has no notes to play (only drums or empty tracks).');
+    var chosen;
+    if (opts.parts && opts.parts.length) {
+      chosen = parts.filter(function (p) { return opts.parts.indexOf(p.id) >= 0 && !p.isDrums; });
+      if (!chosen.length) fail('None of the chosen tracks has notes.');
+    } else {
+      var gtr = melodic.filter(function (p) { return p.isGuitar; });
+      chosen = gtr.length ? gtr : melodic;
+      var label = function (p) { return p.name || p.instrument || ('channel ' + p.channel); };
+      if (gtr.length && gtr.length < melodic.length) warnings.push('Using the guitar ' + (gtr.length > 1 ? 'tracks' : 'track') + ' (' + gtr.map(label).join(', ') + '); ' + (melodic.length - gtr.length) + ' other ' + (melodic.length - gtr.length > 1 ? 'tracks were' : 'track was') + ' left out.');
+      if (!gtr.length && melodic.length > 1) warnings.push('No guitar track was found, so all ' + melodic.length + ' instrument tracks were merged into one guitar part.');
+    }
+    var notes = [];
+    chosen.forEach(function (p) {
+      p.raw.forEach(function (n) {
         var t = toBeats(n.tick), e = toBeats(n.endTick);
-        part.notes.push({ midi: clampMidi(n.key), t: t, d: Math.max(e - t, 1 / 64), hand: 'R', finger: null, vel: n.vel / 127 });
+        notes.push({ midi: n.key, t: t, d: Math.max(e - t, 1 / 64), vel: n.vel / 127 });
       });
     });
-    if (!parts.length) fail('This MIDI file has no piano notes in it (only drums or empty tracks).');
-    assignPartHands(parts, 0.03);
-    var notes = [];
-    parts.forEach(function (pt) { notes = notes.concat(pt.notes); });
+    var tun = GU().tuning(opts.tuning), capo = opts.capo || 0;
+    var g = guitarize(notes, { tuning: tun, capo: capo });
 
     var title = '';
     var first = tracks[0];
-    if (first && first.name && !isGenericName(first.name) && !handFromName(first.name)) title = first.name.trim();
+    if (first && first.name && !isGenericName(first.name)) title = first.name.trim();
     if (!title) title = titleFromFileName(fileName);
-    var composer = '';
     var meta = {
-      title: title, composer: composer, bpm: bpm,
+      title: title, composer: '', bpm: bpm, tuning: tun, capo: capo,
       timeSig: timeSigs.length ? [timeSigs[0].num, timeSigs[0].den] : [4, 4],
       key: keySigs.length ? keyName(keySigs[0].sf, keySigs[0].mi === 1) : null,
-      extra: { source: 'midi' }
+      warnings: warnings.concat(g.warnings), source: 'midi',
+      extra: { parts: parts.map(function (p) { return { id: p.id, name: p.name, instrument: p.instrument, isGuitar: p.isGuitar, isDrums: p.isDrums, notes: p.notes, used: chosen.indexOf(p) >= 0 }; }) }
     };
+    var lastTick = 0;
+    tracks.forEach(function (t) { lastTick = Math.max(lastTick, t.maxTick); });
+    meta.totalBeats = Math.min(toBeats(lastTick), 1e6);
     if (allTempos.length > 1 && !smpte) {
       var changes = [], last = null;
       allTempos.forEach(function (tm) {
@@ -324,55 +505,18 @@
       });
       if (changes.length > 1) meta.extra.tempoChanges = changes;
     }
-    if (format === 2) meta.extra.midiFormat = 2;
-    return makeScore(meta, notes);
+    if (mf.format === 2) meta.extra.midiFormat = 2;
+    return guitarScore(meta, g.notes);
   }
 
   function isGenericName(s) {
-    return /^\s*(untitled|track\s*\d*|piano\s*\d*|acoustic grand piano|grand piano|bright acoustic piano|sequence\s*\d*|new song|midi|tempo track|conductor|.*\.(mid|midi|kar))\s*$/i.test(s);
+    return /^\s*(untitled|track\s*\d*|piano\s*\d*|acoustic grand piano|grand piano|bright acoustic piano|sequence\s*\d*|new song|midi|tempo track|conductor|.*\.(mid|midi|kar)|(acoustic|electric|nylon|steel|clean|jazz|distortion|overdriven?)?\s*guitar\s*\d*|gtr\.?\s*\d*)\s*$/i.test(s);
   }
 
   function decodeText(bytes) {
     try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/\0/g, '').trim(); } catch (e) { /* latin-1 */ }
     var s = ''; for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
     return s.replace(/\0/g, '').trim();
-  }
-
-  function meanPitch(notes) {
-    var s = 0, w = 0;
-    notes.forEach(function (n) { s += n.midi * n.d; w += n.d; });
-    return w ? s / w : 60;
-  }
-
-  /** parts: [{name, notes}] -> sets note.hand. */
-  function assignPartHands(parts, eps) {
-    var withNotes = parts.filter(function (p) { return p.notes.length; });
-    var all = [];
-    withNotes.forEach(function (p) { all = all.concat(p.notes); });
-    if (withNotes.length < 2) { splitHands(all, eps); return; }
-    withNotes.forEach(function (p) { p.tag = handFromName(p.name) || handFromName(p.inst); p.avg = meanPitch(p.notes); });
-    var tagged = withNotes.filter(function (p) { return p.tag; });
-    var hasR = tagged.some(function (p) { return p.tag === 'R'; }), hasL = tagged.some(function (p) { return p.tag === 'L'; });
-    function setHand(p, h) { p.notes.forEach(function (n) { n.hand = h; }); }
-    if (hasR && hasL) {
-      var avgOf = function (h) { var ps = tagged.filter(function (p) { return p.tag === h; }); return ps.reduce(function (s, p) { return s + p.avg; }, 0) / ps.length; };
-      var ar = avgOf('R'), al = avgOf('L');
-      withNotes.forEach(function (p) { setHand(p, p.tag || (Math.abs(p.avg - ar) <= Math.abs(p.avg - al) ? 'R' : 'L')); });
-      return;
-    }
-    if (withNotes.length === 2) {
-      var a = withNotes[0], c = withNotes[1];
-      if (a.tag || c.tag) {
-        var t = a.tag ? a : c, o = a.tag ? c : a;
-        setHand(t, t.tag); setHand(o, t.tag === 'R' ? 'L' : 'R');
-        return;
-      }
-      if (Math.abs(a.avg - c.avg) >= 4) {
-        setHand(a, a.avg >= c.avg ? 'R' : 'L'); setHand(c, a.avg >= c.avg ? 'L' : 'R');
-        return;
-      }
-    }
-    splitHands(all, eps);
   }
 
   /* -------------------------------------------------------------- MusicXML */
@@ -390,26 +534,83 @@
   var STEP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   var UNIT_BEATS = { maxima: 32, long: 16, breve: 8, whole: 4, half: 2, quarter: 1, eighth: 0.5, '16th': 0.25, '32nd': 0.125, '64th': 0.0625 };
 
-  function fromMusicXML(xmlString, fileName) {
+  // MusicXML <kind> -> chord quality suffix used by PA.theory
+  var HARMONY_KIND = {
+    'major': '', 'minor': 'm', 'augmented': 'aug', 'diminished': 'dim', 'dominant': '7', 'major-seventh': 'maj7',
+    'minor-seventh': 'm7', 'diminished-seventh': 'dim7', 'augmented-seventh': '7', 'half-diminished': 'm7b5',
+    'major-minor': 'mMaj7', 'major-sixth': '6', 'minor-sixth': 'm6', 'dominant-ninth': '9', 'major-ninth': 'maj9',
+    'minor-ninth': 'm9', 'dominant-11th': '11', 'major-11th': 'maj9', 'minor-11th': 'm11', 'dominant-13th': '13',
+    'major-13th': 'maj13', 'minor-13th': 'm11', 'suspended-second': 'sus2', 'suspended-fourth': 'sus4', 'power': '5',
+    'pedal': '5', 'Neapolitan': '', 'Italian': '7', 'French': '7', 'German': '7', 'Tristan': 'm7b5'
+  };
+  function harmonySymbol(h) {
+    var rt = kid(h, 'root');
+    if (!rt) return null;
+    var step = kidText(rt, 'root-step'), alter = Math.round(num(kidText(rt, 'root-alter'), 0));
+    if (!step || STEP[step.toUpperCase()] === undefined) return null;
+    var kindEl = kid(h, 'kind'), kind = kindEl ? kindEl.textContent.trim() : 'major';
+    if (kind === 'none') return 'N.C.';
+    var root = step.toUpperCase() + (alter === 1 ? '#' : alter === -1 ? 'b' : '');
+    var q = HARMONY_KIND[kind];
+    // degrees: add / alter / subtract
+    var adds = {}, alts = {};
+    kids(h, 'degree').forEach(function (dg) {
+      var v = Math.round(num(kidText(dg, 'degree-value'), 0)), a = Math.round(num(kidText(dg, 'degree-alter'), 0)), ty = kidText(dg, 'degree-type');
+      if (ty === 'add') adds[v] = a; else if (ty === 'alter') alts[v] = a;
+    });
+    if (q === undefined) {
+      var txt = kindEl && kindEl.getAttribute('text');
+      var guess = txt ? normalizeChord(root + txt) : null;
+      return guess ? guess.symbol : root;
+    }
+    if (q === '' && adds[9] === 0) q = adds[6] === 0 ? '6/9' : 'add9';
+    else if (q === '' && adds[2] === 0) q = 'add9';
+    else if (q === '6' && adds[9] === 0) q = '6/9';
+    else if (q === 'm' && adds[9] === 0) q = 'madd9';
+    else if (q === '7' && alts[9] === -1) q = '7b9';
+    else if (q === '7' && alts[9] === 1) q = '7#9';
+    else if (q === '7' && adds[9] === -1) q = '7b9';
+    else if (q === '7' && adds[9] === 1) q = '7#9';
+    else if (q === '7' && (alts[11] === 1 || adds[11] === 1)) q = '7#11';
+    else if (q === 'sus4' && adds[7] !== undefined) q = '7sus4';
+    var sym = root + q;
+    var bs = kid(h, 'bass');
+    if (bs) {
+      var bstep = kidText(bs, 'bass-step'), balt = Math.round(num(kidText(bs, 'bass-alter'), 0));
+      if (bstep && STEP[bstep.toUpperCase()] !== undefined) {
+        var bname = bstep.toUpperCase() + (balt === 1 ? '#' : balt === -1 ? 'b' : '');
+        if (TH().pcOf(bname) !== TH().pcOf(root)) sym += '/' + bname;
+      }
+    }
+    return TH().parseChord(sym) ? sym : root + q;
+  }
+
+  function fromMusicXML(xmlString, fileName, opts) {
+    opts = opts || {};
     if (typeof xmlString !== 'string' || !xmlString.trim()) fail('This MusicXML file is empty.');
     if (typeof DOMParser === 'undefined') fail('MusicXML import needs a web browser.');
     var doc = new DOMParser().parseFromString(xmlString.replace(/^﻿/, ''), 'application/xml');
     if (doc.getElementsByTagName('parsererror').length) fail("This MusicXML file is damaged and can't be read.");
-    var root = doc.documentElement;
-    if (!root || (root.localName !== 'score-partwise' && root.localName !== 'score-timewise')) {
-      if (root && root.localName === 'opus') fail('This MusicXML file is an "opus" (a collection). Please open one of the pieces inside it.');
+    var rootEl = doc.documentElement;
+    if (!rootEl || (rootEl.localName !== 'score-partwise' && rootEl.localName !== 'score-timewise')) {
+      if (rootEl && rootEl.localName === 'opus') fail('This MusicXML file is an "opus" (a collection). Please open one of the pieces inside it.');
       fail("This XML file isn't a MusicXML score.");
     }
     // normalise to [{id, measures:[element]}]
     var parts = [], byId = {};
-    var partNames = {};
-    kids(kid(root, 'part-list'), 'score-part').forEach(function (sp) {
-      partNames[sp.getAttribute('id')] = (kidText(sp, 'part-name') || '') + ' ' + (kidText(sp, 'part-abbreviation') || '');
+    var partInfo = {};
+    kids(kid(rootEl, 'part-list'), 'score-part').forEach(function (sp) {
+      var mi = kid(sp, 'midi-instrument');
+      partInfo[sp.getAttribute('id')] = {
+        name: ((kidText(sp, 'part-name') || '') + ' ' + (kidText(sp, 'part-abbreviation') || '') + ' ' + (kidText(kid(sp, 'score-instrument'), 'instrument-name') || '')).trim(),
+        program: mi ? num(kidText(mi, 'midi-program'), null) : null,   // 1-based in MusicXML
+        unpitched: !!(mi && kid(mi, 'midi-unpitched'))
+      };
     });
-    if (root.localName === 'score-partwise') {
-      kids(root, 'part').forEach(function (p) { parts.push({ id: p.getAttribute('id'), measures: kids(p, 'measure') }); });
+    if (rootEl.localName === 'score-partwise') {
+      kids(rootEl, 'part').forEach(function (p) { parts.push({ id: p.getAttribute('id'), measures: kids(p, 'measure') }); });
     } else {
-      kids(root, 'measure').forEach(function (m) {
+      kids(rootEl, 'measure').forEach(function (m) {
         kids(m, 'part').forEach(function (p) {
           var id = p.getAttribute('id');
           if (!byId[id]) { byId[id] = { id: id, measures: [] }; parts.push(byId[id]); }
@@ -419,7 +620,7 @@
     }
     if (!parts.length) fail('This MusicXML file has no parts.');
 
-    var tempo = null, timeSig = null, key = null, notes = [], totalBeats = 0;
+    var tempo = null, timeSig = null, key = null, totalBeats = 0;
     var tempoChanges = [];
     function noteTempo(bpmVal, at) {
       if (!(bpmVal > 5 && bpmVal < 1000)) return;
@@ -427,12 +628,14 @@
       if (!tempoChanges.length || tempoChanges[tempoChanges.length - 1].bpm !== bpmVal) tempoChanges.push({ t: r6(at), bpm: Math.round(bpmVal * 100) / 100 });
     }
 
-    var partResults = [];
+    var results = [];
     parts.forEach(function (part) {
-      var divisions = 1, staves = 1, clefs = {}, firstClefs = {}, transpose = 0;
+      var info = partInfo[part.id] || { name: '', program: null };
+      var divisions = 1, transpose = 0;
       var mStart = 0, pos = 0, lastStart = 0;
       var openTies = {};
-      var pNotes = [];
+      var res = { id: part.id, name: info.name, program: info.program, notes: [], harmonies: [], tuning: null, capo: 0, tabNotes: 0, percussion: !!info.unpitched, staffLines: {} };
+      var pendingTech = {};   // string -> technique leading into the next note on that string
       part.measures.forEach(function (meas) {
         pos = mStart;
         var mEnd = mStart;
@@ -440,7 +643,6 @@
           var nm = el.localName;
           if (nm === 'attributes') {
             var dv = num(kidText(el, 'divisions'), 0); if (dv > 0) divisions = dv;
-            var st = num(kidText(el, 'staves'), 0); if (st > 0) staves = st;
             var ky = kid(el, 'key');
             if (ky && key == null && kid(ky, 'fifths')) key = keyName(num(kidText(ky, 'fifths'), 0), (kidText(ky, 'mode') || '').toLowerCase() === 'minor');
             var tm = kid(el, 'time');
@@ -449,13 +651,24 @@
               var bty = num(kidText(tm, 'beat-type'), 4);
               if (bts > 0 && bty > 0) timeSig = [bts, bty];
             }
-            kids(el, 'clef').forEach(function (cl) {
-              var sn = num(cl.getAttribute('number'), 1);
-              clefs[sn] = kidText(cl, 'sign') || 'G';
-              if (!firstClefs[sn]) firstClefs[sn] = clefs[sn];
-            });
+            kids(el, 'clef').forEach(function (cl) { if ((kidText(cl, 'sign') || '').toUpperCase() === 'PERCUSSION') res.percussion = true; });
             var tp = kid(el, 'transpose');
             if (tp) transpose = num(kidText(tp, 'chromatic'), 0) + 12 * num(kidText(tp, 'octave-change'), 0);
+            kids(el, 'staff-details').forEach(function (sd) {
+              var lines = num(kidText(sd, 'staff-lines'), 5);
+              res.staffLines[sd.getAttribute('number') || '1'] = lines;
+              var st = kids(sd, 'staff-tuning');
+              if (st.length >= 4) {
+                var arr = [];
+                st.forEach(function (t) {
+                  var line = num(t.getAttribute('line'), 0), stp = (kidText(t, 'tuning-step') || 'E').toUpperCase();
+                  arr[line - 1] = (num(kidText(t, 'tuning-octave'), 2) + 1) * 12 + (STEP[stp] || 0) + Math.round(num(kidText(t, 'tuning-alter'), 0));
+                });
+                if (arr.length === 6 && arr.every(function (x) { return x > 20; })) res.tuning = arr;   // line 1 = lowest string
+              }
+              var cp = num(kidText(sd, 'capo'), 0);
+              if (cp > 0 && cp < 15) res.capo = cp;
+            });
           } else if (nm === 'direction') {
             var snd = kid(el, 'sound');
             if (snd && snd.getAttribute('tempo')) noteTempo(num(snd.getAttribute('tempo'), 0), pos);
@@ -472,6 +685,9 @@
             }
           } else if (nm === 'sound') {
             if (el.getAttribute('tempo')) noteTempo(num(el.getAttribute('tempo'), 0), pos);
+          } else if (nm === 'harmony') {
+            var sym = harmonySymbol(el);
+            if (sym) res.harmonies.push({ t: pos + num(kidText(el, 'offset'), 0) / divisions, symbol: sym === 'N.C.' ? null : sym });
           } else if (nm === 'backup') {
             pos -= num(kidText(el, 'duration'), 0) / divisions;
             if (pos < mStart) pos = mStart;
@@ -486,33 +702,52 @@
             if (!isChord) { lastStart = pos; pos += dur; }
             if (start + dur > mEnd) mEnd = start + dur;
             if (pos > mEnd) mEnd = pos;
+            if (kid(el, 'unpitched')) { res.percussion = true; return; }
             var pitch = kid(el, 'pitch');
             if (!pitch || kid(el, 'rest') || dur <= 0) return;
             var step = (kidText(pitch, 'step') || 'C').toUpperCase();
             var midi = (num(kidText(pitch, 'octave'), 4) + 1) * 12 + (STEP[step] || 0) + Math.round(num(kidText(pitch, 'alter'), 0)) + transpose;
-            midi = clampMidi(midi);
-            var staff = num(kidText(el, 'staff'), 1);
-            var hand = staves >= 2 ? (staff <= 1 ? 'R' : 'L') : ((firstClefs[staff] || clefs[staff] || 'G') === 'F' ? 'L' : 'R');
-            var finger = null;
-            var nots = kids(el, 'notations');
+            var n = { midi: midi, t: start, d: dur, vel: 0.8, s: null, f: null, tech: null, bend: 0, release: false, vib: false, finger: null, accent: false, dead: false, staff: kidText(el, 'staff') || '1' };
+            var nh = kidText(el, 'notehead');
+            if (nh && /^x$|cross/i.test(nh)) n.dead = true;
             var tieStart = false, tieStop = false;
             kids(el, 'tie').forEach(function (t) { if (t.getAttribute('type') === 'start') tieStart = true; if (t.getAttribute('type') === 'stop') tieStop = true; });
-            nots.forEach(function (nt) {
+            var slideStart = false, hammerStart = null;
+            kids(el, 'notations').forEach(function (nt) {
               kids(nt, 'tied').forEach(function (t) { if (t.getAttribute('type') === 'start') tieStart = true; if (t.getAttribute('type') === 'stop') tieStop = true; });
               kids(nt, 'technical').forEach(function (tc) {
-                var f = kidText(tc, 'fingering');
-                if (f && finger == null) { var m = f.match(/[1-5]/); if (m) finger = +m[0]; }
+                var sv = kidText(tc, 'string'), fv = kidText(tc, 'fret');
+                if (sv != null && fv != null && /^\d+$/.test(sv) && /^\d+$/.test(fv)) { n.s = +sv; n.f = +fv; }
+                var fg = kidText(tc, 'fingering');
+                if (fg && n.finger == null) { var m = fg.match(/[1-4]/); if (m) n.finger = +m[0]; else if (/t/i.test(fg)) n.finger = 5; }
+                kids(tc, 'hammer-on').forEach(function (h) { if (h.getAttribute('type') === 'start') hammerStart = 'h'; else if (h.getAttribute('type') === 'stop') n.tech = 'h'; });
+                kids(tc, 'pull-off').forEach(function (h) { if (h.getAttribute('type') === 'start') hammerStart = 'p'; else if (h.getAttribute('type') === 'stop') n.tech = 'p'; });
+                var bd = kid(tc, 'bend');
+                if (bd) {
+                  var ba = Math.round(Math.abs(num(kidText(bd, 'bend-alter'), 2)));
+                  if (kid(bd, 'release')) n.release = true; else n.bend = clamp(ba || 2, 1, 3);
+                }
+                if (kid(tc, 'harmonic')) n.harmonic = true;
               });
+              kids(nt, 'slide').concat(kids(nt, 'glissando')).forEach(function (sl) { if (sl.getAttribute('type') === 'start') slideStart = true; else if (sl.getAttribute('type') === 'stop') n.tech = 's'; });
+              kids(nt, 'articulations').forEach(function (ar) { if (kid(ar, 'accent') || kid(ar, 'strong-accent')) n.accent = true; });
+              kids(nt, 'ornaments').forEach(function (or) { var wl = kid(or, 'wavy-line'); if (wl && wl.getAttribute('type') !== 'stop') n.vib = true; if (kid(or, 'vibrato')) n.vib = true; });
             });
-            var tieKey = String(midi);
+            if (n.s != null) {
+              if (!n.tech && pendingTech[n.s]) n.tech = pendingTech[n.s];
+              delete pendingTech[n.s];
+              if (hammerStart) pendingTech[n.s] = hammerStart;
+              if (slideStart) pendingTech[n.s] = 's';
+              res.tabNotes++;
+            }
+            var tieKey = n.s != null ? 's' + n.s : String(midi);
             var open = openTies[tieKey];
             if (tieStop && open && Math.abs(open.t + open.d - start) < 0.02) {
               open.d = start + dur - open.t;
               if (!tieStart) delete openTies[tieKey];
               return;
             }
-            var n = { midi: midi, t: start, d: dur, hand: hand, finger: finger, vel: 0.8 };
-            pNotes.push(n);
+            res.notes.push(n);
             if (tieStart) openTies[tieKey] = n; else delete openTies[tieKey];
           }
         });
@@ -520,28 +755,80 @@
         mStart = mEnd;
       });
       if (mStart > totalBeats) totalBeats = mStart;
-      partResults.push({ name: partNames[part.id] || '', notes: pNotes });
-      notes = notes.concat(pNotes);
+      results.push(res);
     });
-    if (!notes.length) fail('This MusicXML file has no notes to play.');
 
-    var work = kid(root, 'work');
-    var title = (work && kidText(work, 'work-title')) || kidText(root, 'movement-title') || '';
+    // which parts to use: tab parts, else guitar parts, else everything pitched
+    var pitched = results.filter(function (r) { return r.notes.length && !r.percussion; });
+    if (!pitched.length) fail('This MusicXML file has no notes to play.');
+    var isGtr = function (r) { return /guit|gtr|guitarra|gitarre|chitarra/i.test(r.name) || (r.program >= 25 && r.program <= 32); };
+    var tabParts = pitched.filter(function (r) { return r.tabNotes > r.notes.length * 0.5; });
+    var chosen = tabParts.length ? tabParts : pitched.filter(isGtr);
+    var warnings = [];
+    if (!chosen.length) {
+      chosen = pitched;
+      if (pitched.length > 1) warnings.push('No guitar part was found, so all ' + pitched.length + ' parts were merged into one guitar part.');
+    } else if (chosen.length < pitched.length) {
+      warnings.push('Using the ' + (tabParts.length ? 'tab' : 'guitar') + ' part' + (chosen.length > 1 ? 's' : '') + ' (' + chosen.map(function (r) { return r.name || r.id; }).join(', ') + ').');
+    }
+    var tun = opts.tuning ? GU().tuning(opts.tuning) : null, capo = 0;
+    chosen.forEach(function (r) { if (!tun && r.tuning) tun = r.tuning; if (!capo && r.capo) capo = r.capo; });
+    if (!tun) tun = GU().tuning('standard');
+    // notation staff + tab staff of the same music: keep one note per (time, pitch), preferring the one with string/fret
+    var all = [];
+    chosen.forEach(function (r) { all = all.concat(r.notes); });
+    var seen = {}, merged = [];
+    all.sort(function (a, b) { return (b.s != null) - (a.s != null); });
+    all.forEach(function (n) {
+      var k = Math.round(n.t * 1000) + ':' + (n.s != null ? 'midi' + (tun[6 - n.s] + capo + n.f) : 'midi' + n.midi);
+      var k2 = Math.round(n.t * 1000) + ':midi' + n.midi;
+      if (seen[k] || seen[k2]) return;
+      seen[k] = seen[k2] = true; merged.push(n);
+    });
+    var withTab = merged.filter(function (n) { return n.s >= 1 && n.s <= 6 && n.f >= 0 && n.f <= 24; });
+    var notes;
+    if (withTab.length >= merged.length * 0.9) {
+      // the file's own tab; check it against the written pitches (octave differences are normal: guitar is notated an octave up)
+      var matches = function (c) { var k = 0; withTab.forEach(function (n) { if (!n.dead && (((tun[6 - n.s] + c + n.f) - n.midi) % 12 + 12) % 12 === 0) k++; }); return k; };
+      if (capo && matches(0) > matches(capo)) {
+        // frets were written from the nut, not from the capo: make them capo-relative as guitarists read them
+        withTab.forEach(function (n) { if (n.f >= capo) n.f -= capo; });
+      }
+      var off = withTab.filter(function (n) { return !n.dead; }).length - matches(capo);
+      if (off > withTab.length * 0.2) warnings.push("The tab numbers in this file don't match its notes for " + off + ' notes (maybe an unusual tuning). The tab numbers were kept.');
+      notes = [];
+      withTab.forEach(function (n) { notes.push(noteObj(n.t, n.d, n.s, n.dead ? 'x' : n.f, tun, capo, n)); });
+      var rest = merged.filter(function (n) { return withTab.indexOf(n) < 0; });
+      if (rest.length) {
+        var g0 = guitarize(rest, { tuning: tun, capo: capo });
+        notes = notes.concat(g0.notes.filter(function (x) { return !notes.some(function (y) { return Math.abs(y.t - x.t) < 1e-6 && y.s === x.s; }); }));
+      }
+    } else {
+      var g = guitarize(merged.map(function (n) { return { midi: n.midi, t: n.t, d: n.d, vel: n.vel, accent: n.accent }; }), { tuning: tun, capo: capo });
+      notes = g.notes;
+      warnings = warnings.concat(g.warnings);
+    }
+    // chord symbols: from the first chosen part that has them, else from any part
+    var hp = chosen.filter(function (r) { return r.harmonies.length; })[0] || results.filter(function (r) { return r.harmonies.length; })[0];
+    var chords = hp ? finishLane(hp.harmonies, totalBeats) : [];
+
+    var work = kid(rootEl, 'work');
+    var title = (work && kidText(work, 'work-title')) || kidText(rootEl, 'movement-title') || '';
     if (!title) {
-      kids(root, 'credit').forEach(function (cr) {
+      kids(rootEl, 'credit').forEach(function (cr) {
         if (!title && kidText(cr, 'credit-type') === 'title') title = kidText(cr, 'credit-words') || '';
       });
     }
     var composer = '';
-    kids(kid(root, 'identification'), 'creator').forEach(function (cr) { if (!composer && cr.getAttribute('type') === 'composer') composer = cr.textContent.trim(); });
+    kids(kid(rootEl, 'identification'), 'creator').forEach(function (cr) { if (!composer && cr.getAttribute('type') === 'composer') composer = cr.textContent.trim(); });
     var meta = {
       title: title.replace(/\s+/g, ' ').trim() || titleFromFileName(fileName),
-      composer: composer.replace(/\s+/g, ' ').trim(), bpm: tempo || 120,
-      timeSig: timeSig || [4, 4], key: key, totalBeats: totalBeats,
-      extra: { source: 'musicxml' }
+      composer: composer.replace(/\s+/g, ' ').trim(), bpm: tempo || 100,
+      timeSig: timeSig || [4, 4], key: key, totalBeats: totalBeats, tuning: tun, capo: capo,
+      warnings: warnings, source: 'musicxml', extra: {}
     };
     if (tempoChanges.length > 1) meta.extra.tempoChanges = tempoChanges;
-    return makeScore(meta, notes);
+    return guitarScore(meta, notes, { chords: chords });
   }
 
   /* ------------------------------------------------------- zip / .mxl / files */
@@ -630,6 +917,8 @@
     if (s(0, 4) === 'PK\u0003\u0004') return 'zip';
     if (s(0, 3) === 'ID3' || s(0, 4) === 'OggS' || s(0, 4) === 'fLaC' || s(4, 4) === 'ftyp' || s(0, 4) === 'FORM' || s(0, 4) === '\u001aEß£') return 'audio';
     if (b.length > 1 && b[0] === 0xff && (b[1] & 0xe0) === 0xe0) return 'audio'; // MPEG / ADTS frame sync
+    if (s(0, 4) === '%PDF') return 'pdf';
+    if (/FICHIER GUITAR PRO|^BCFZ|^BCFS/.test(s(0, 24))) return 'guitarpro';
     var head = bytesToText(b.subarray(0, Math.min(b.length, 4000)));
     if (/<score-(partwise|timewise)/.test(head) || /<!DOCTYPE\s+score-/.test(head)) return 'musicxml';
     if (/^\s*<\?xml/.test(head)) return 'xml';
@@ -637,8 +926,11 @@
   }
 
   var AUDIO_EXT = /\.(mp3|wav|wave|ogg|oga|opus|m4a|mp4|aac|flac|webm|aif|aiff|caf)$/i;
+  var TEXT_EXT = /^(txt|text|tab|crd|chopro|chordpro|cho|pro|chord|chords|gtab)$/;
+  var CHORDPRO_EXT = /^(crd|chopro|chordpro|cho|pro)$/;
 
   async function fromFile(file, opts) {
+    opts = opts || {};
     if (!file) fail('No file was chosen.');
     var name = file.name || '';
     var buf;
@@ -648,14 +940,658 @@
     var kind = sniff(b);
     var ext = (name.match(/\.([a-z0-9]+)$/i) || [])[1];
     ext = ext ? ext.toLowerCase() : '';
-    if (kind === 'midi' || (!kind && (ext === 'mid' || ext === 'midi' || ext === 'kar'))) return fromMidi(buf, name);
+    var o = Object.assign({}, opts, { fileName: name });
+    if (kind === 'midi' || (!kind && (ext === 'mid' || ext === 'midi' || ext === 'kar'))) return fromMidi(buf, name, o);
     if (kind === 'zip') {
       if (ext && ext !== 'mxl' && ext !== 'zip') fail('This looks like a zip archive, not a score. Please choose a .mxl, .musicxml or .mid file.');
       return fromMxl(b, name);
     }
-    if (kind === 'musicxml' || kind === 'xml' || ext === 'musicxml' || ext === 'xml') return fromMusicXML(bytesToText(b), name);
-    if (kind === 'audio' || AUDIO_EXT.test(name) || /^(audio|video)\//.test(file.type || '')) return fromAudio(file, opts || {});
-    fail('This file type is not supported. Please choose a MIDI (.mid), MusicXML (.musicxml, .xml, .mxl) or audio (MP3, WAV, OGG, M4A) file.');
+    if (kind === 'musicxml' || kind === 'xml' || ext === 'musicxml' || ext === 'xml') return fromMusicXML(bytesToText(b), name, o);
+    if (kind === 'audio' || AUDIO_EXT.test(name) || /^(audio|video)\//.test(file.type || '')) return fromAudio(file, o);
+    if (kind === 'pdf' || ext === 'pdf') fail("PDF files can't be read. If the PDF shows tab or chords, copy the text and paste it instead.");
+    if (kind === 'guitarpro' || /^(gp|gp3|gp4|gp5|gpx|gp7|ptb)$/.test(ext)) fail("Guitar Pro files can't be opened directly. Export the song from your tab editor as MusicXML (.musicxml) or MIDI and import that.");
+    if (TEXT_EXT.test(ext) || (!kind && (!ext || /^text\//.test(file.type || '')))) {
+      var text = bytesToText(b);
+      if (CHORDPRO_EXT.test(ext)) o.kind = detectText(text) === 'tab' ? 'tab' : 'chords';
+      return fromText(text, o);
+    }
+    fail('This file type is not supported. Please choose a MIDI (.mid), MusicXML (.musicxml, .xml, .mxl), audio (MP3, WAV, OGG, M4A), or a text file with tab or chords (.txt, .tab, .crd, .chopro).');
+  }
+
+  /* ----------------------------------------------------- chord symbols in text */
+
+  var Q_MAP = {
+    '': '', 'maj': '', 'M': '', 'major': '', 'min': 'm', 'mi': 'm', '-': 'm', 'm': 'm',
+    'M7': 'maj7', 'Maj7': 'maj7', 'ma7': 'maj7', 'maj7': 'maj7', '7M': 'maj7', 'Δ': 'maj7', 'Δ7': 'maj7',
+    'm7': 'm7', 'min7': 'm7', 'mi7': 'm7', '-7': 'm7',
+    'm7b5': 'm7b5', 'm7-5': 'm7b5', '-7b5': 'm7b5', 'ø': 'm7b5', 'ø7': 'm7b5', 'mi7b5': 'm7b5', 'min7b5': 'm7b5',
+    'dim': 'dim', '°': 'dim', 'dim7': 'dim7', '°7': 'dim7', 'o7': 'dim7',
+    'aug': 'aug', '+': 'aug', '+5': 'aug', '#5': 'aug',
+    'sus': 'sus4', 'sus4': 'sus4', 'sus2': 'sus2', '2': 'sus2', '4': 'sus4', 'sus9': 'sus2',
+    '7sus': '7sus4', '7sus4': '7sus4', 'sus7': '7sus4', '7sus2': '7sus4',
+    'add9': 'add9', 'add2': 'add9', 'madd9': 'madd9', 'madd2': 'madd9', 'minadd9': 'madd9',
+    '5': '5', '6': '6', 'm6': 'm6', 'min6': 'm6', '69': '6/9', 'm69': 'm6/9',
+    '7': '7', 'dom7': '7', '9': '9', 'maj9': 'maj9', 'M9': 'maj9', 'm9': 'm9', 'min9': 'm9', '11': '11', 'm11': 'm11', 'min11': 'm11',
+    '13': '13', 'maj13': 'maj13', 'M13': 'maj13', '7b9': '7b9', '7-9': '7b9', '7#9': '7#9', '7+9': '7#9', '7#11': '7#11', '7+11': '7#11',
+    'mMaj7': 'mMaj7', 'mM7': 'mMaj7', 'mmaj7': 'mMaj7', 'mmaj': 'mMaj7', 'minmaj7': 'mMaj7', '-maj7': 'mMaj7', 'm/maj7': 'mMaj7'
+  };
+  var Q_PIECES = /^(?:maj|min|mi|m|M|dim|aug|sus|add|no|omit|Δ|°|ø|\+|-|#|b|\d{1,2}|o(?=\d)|\/(?=\d))*$/;
+
+  /**
+   * Text chord token -> { symbol, simplified } or null when the token is not a chord (lyric words like "Bad" are not).
+   * Unusual extensions are simplified to the nearest chord PA.theory knows (Cmaj7#11 -> Cmaj7, simplified: true).
+   */
+  function normalizeChord(tok) {
+    if (tok == null) return null;
+    var s = String(tok).trim().replace(/♯/g, '#').replace(/♭/g, 'b').replace(/\*+$/, '');
+    if (/^\(.*\)$/.test(s)) s = s.slice(1, -1);
+    if (/^(N\.?C\.?|n\.c\.?)$/.test(s)) return { symbol: 'N.C.', simplified: false };
+    s = s.replace(/6\/9/, '69');
+    var m = /^([A-G](?:#|b)?)([^\/]*)(?:\/([A-G](?:#|b)?))?$/.exec(s);
+    if (!m) return null;
+    var root = m[1], q = m[2].replace(/[()]/g, '').replace(/,/g, ''), bass = m[3] ? '/' + m[3] : '';
+    if (!Q_PIECES.test(q)) return null;
+    var nq = Q_MAP[q], simplified = false;
+    if (nq === undefined) {
+      simplified = true;
+      nq = /^(m(?!aj)|min|mi|-)/.test(q) ? (/7|9|11|13/.test(q) ? 'm7' : 'm') :
+        /maj|M|Δ/.test(q) ? 'maj7' : /dim|°/.test(q) ? 'dim' : /aug|\+/.test(q) ? 'aug' :
+        /sus/.test(q) ? (/7|9|11|13/.test(q) ? '7sus4' : 'sus4') : /13/.test(q) ? '13' : /11/.test(q) ? '11' :
+        /9/.test(q) ? '9' : /7/.test(q) ? '7' : /6/.test(q) ? '6' : /5/.test(q) ? '5' : '';
+    }
+    var sym = root + nq + bass;
+    if (!TH().parseChord(sym)) { sym = root + nq; simplified = true; if (!TH().parseChord(sym)) return null; }
+    return { symbol: sym, simplified: simplified };
+  }
+
+  var MARKER_RE = /^(?:\|+:?|:?\|+|\/+|\.+|-+|%|\(?x\s?\d+\)?|\(?\d+\s?x\)?|\(|\)|\*+)$/i;
+  /* tokens of a line with their columns; bar lines are separate tokens */
+  function lineTokens(line) {
+    var out = [], re = /\|+|[^\s|]+/g, m;
+    while ((m = re.exec(line))) out.push({ col: m.index, text: m[0] });
+    return out;
+  }
+  /* chord line = only chords and rhythm / bar / repeat markers (optionally a leading "Intro:" label) */
+  function chordLineInfo(line) {
+    var toks = lineTokens(line);
+    if (!toks.length) return null;
+    var label = null, items = [], chords = 0;
+    for (var i = 0; i < toks.length; i++) {
+      var t = toks[i].text;
+      if (i === 0 && /^[A-Za-z][\w\s-]*:$/.test(t) && !normalizeChord(t.slice(0, -1))) { label = t.slice(0, -1); continue; }
+      var c = normalizeChord(t);
+      if (c) { items.push({ col: toks[i].col, kind: 'chord', symbol: c.symbol, simplified: c.simplified, text: t }); chords++; continue; }
+      if (MARKER_RE.test(t)) { items.push({ col: toks[i].col, kind: 'mark', text: t }); continue; }
+      return null;
+    }
+    if (!chords) return null;
+    return { label: label, items: items };
+  }
+
+  /* ---------------------------------------------------------- tunings in text */
+
+  var TUNING_WORDS = [
+    [/drop\s*-?\s*c\b/i, 'dropC'], [/drop\s*-?\s*d\b/i, 'dropD'], [/dadgad/i, 'dadgad'], [/open\s*g\b/i, 'openG'],
+    [/open\s*d\b/i, 'openD'], [/open\s*e\b/i, 'openE'], [/(half|1\/2|½)\s*-?\s*step\s*down|e\s*flat\s*tuning|\beb\s+tuning|\(eb\)|e♭/i, 'halfDown'],
+    [/(whole|full|one)\s*-?\s*step\s*down|d\s*standard/i, 'fullDown'], [/\bstandard\b/i, 'standard']
+  ];
+  var STD6 = [40, 45, 50, 55, 59, 64];
+  function nearestTuning(pcs) {   // pcs low -> high (6)
+    return pcs.map(function (pc, i) {
+      var base = STD6[i], best = null;
+      for (var m = base - 8; m <= base + 6; m++) if (((m % 12) + 12) % 12 === pc && (best === null || Math.abs(m - base) < Math.abs(best - base))) best = m;
+      return best;
+    });
+  }
+  function parseTuningText(str) {
+    if (!str) return null;
+    var notes = String(str).match(/[A-Ga-g](?:#|b(?![a-z]))?/g);
+    var compact = /^[\sA-Ga-g#b,\-]+$/.test(String(str).trim());
+    if (compact && notes && notes.length === 6) return nearestTuning(notes.map(function (n) { return TH().pcOf(n.charAt(0).toUpperCase() + n.slice(1)); }));
+    for (var i = 0; i < TUNING_WORDS.length; i++) if (TUNING_WORDS[i][0].test(str)) return GU().tuning(TUNING_WORDS[i][1]);
+    return null;
+  }
+  var ROMAN = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10 };
+
+  /* metadata lines shared by tabs and chord sheets */
+  function readMeta(lines) {
+    var meta = {};
+    lines.forEach(function (raw) {
+      var line = raw.trim(), m;
+      if (!line) return;
+      if ((m = /^\{\s*(title|t)\s*:\s*([^}]*)\}/i.exec(line))) meta.title = m[2].trim();
+      else if ((m = /^\{\s*(subtitle|st|artist|composer)\s*:\s*([^}]*)\}/i.exec(line))) meta.composer = meta.composer || m[2].trim();
+      else if ((m = /^\{\s*key\s*:\s*([^}]*)\}/i.exec(line))) meta.key = m[1].trim();
+      else if ((m = /^\{\s*capo\s*:\s*(\d+)/i.exec(line))) meta.capo = +m[1];
+      else if ((m = /^\{\s*tempo\s*:\s*(\d+)/i.exec(line))) meta.bpm = +m[1];
+      else if ((m = /^\{\s*time\s*:\s*(\d+)\s*\/\s*(\d+)/i.exec(line))) meta.timeSig = [+m[1], +m[2]];
+      else if ((m = /^\{\s*tuning\s*:\s*([^}]*)\}/i.exec(line))) meta.tuning = parseTuningText(m[1]) || meta.tuning;
+      else if ((m = /^(title|song)\s*[:=]\s*(.+)$/i.exec(line))) meta.title = m[2].trim();
+      else if ((m = /^(artist|composer|by|words and music by|music by|written by)\s*[:=]?\s*(.+)$/i.exec(line)) && line.length < 80) meta.composer = meta.composer || m[2].trim();
+      else if ((m = /^key\s*(?:of)?\s*[:=]?\s*([A-G][#b]?\s*(?:m|min|minor|maj|major)?)\s*$/i.exec(line))) meta.key = m[1].trim();
+      if ((m = /\bcapo\s*(?:on|at|:|=|-)?\s*(?:fret\s*)?(\d{1,2}|[ivx]{1,4}\b)(?:st|nd|rd|th)?/i.exec(line)) && !/no\s+capo/i.test(line)) {
+        var v = /\d/.test(m[1]) ? +m[1] : ROMAN[m[1].toLowerCase()];
+        if (v >= 1 && v <= 12 && meta.capo == null) meta.capo = v;
+      }
+      if ((m = /\btuning\s*[:=\-]?\s*(.+)$/i.exec(line)) && !/^\{/.test(line)) { var tt = parseTuningText(m[1]); if (tt) meta.tuning = tt; }
+      else if (!meta.tuning && /^(drop\s*[cd]|dadgad|open\s*[gde]|half\s*step\s*down|eb\s*tuning)\b/i.test(line)) meta.tuning = parseTuningText(line);
+      if ((m = /(\d{2,3})\s*bpm\b/i.exec(line)) || (m = /\btempo\s*[:=]?\s*(\d{2,3})\b/i.exec(line))) { if (+m[1] >= 30 && +m[1] <= 300 && meta.bpm == null) meta.bpm = +m[1]; }
+      if (!meta.timeSig && (m = /\b(?:time(?:\s*signature)?\s*[:=]?\s*)(\d{1,2})\s*\/\s*(\d{1,2})\b/i.exec(line))) meta.timeSig = [+m[1], +m[2]];
+    });
+    return meta;
+  }
+  var SECTION_RE = /^\s*(intro|verse|chorus|pre-?\s?chorus|bridge|outro|interlude|solo|instrumental|refrain|coda|ending|hook|break|riff|tag|turnaround|middle 8)(\s*\d+)?\s*:?\s*$/i;
+  function sectionName(line) {
+    var m, s = line.trim();
+    if ((m = /^\[([^\]]+)\]$/.exec(s)) && !normalizeChord(m[1])) return m[1].trim();
+    if ((m = /^\{\s*(?:c|comment|ci|cb|comment_italic|comment_box)\s*:\s*([^}]*)\}$/i.exec(s))) return m[1].trim();
+    if ((m = /^\{\s*(?:start_of_|so)(chorus|verse|bridge|tab|c|v|b|t)\b[^}]*\}$/i.exec(s))) {
+      var k = m[1].toLowerCase();
+      return { c: 'Chorus', chorus: 'Chorus', v: 'Verse', verse: 'Verse', b: 'Bridge', bridge: 'Bridge', t: 'Tab', tab: 'Tab' }[k];
+    }
+    if ((m = SECTION_RE.exec(s))) return s.replace(/:$/, '').trim().replace(/^./, function (c) { return c.toUpperCase(); });
+    return null;
+  }
+  function isMetaLine(line) {
+    var s = line.trim();
+    return /^\{[^}]*\}$/.test(s) || /^(title|song|artist|composer|by|key|capo|tuning|tempo|bpm|time|album|year|difficulty|author)\b\s*[:=]?/i.test(s) && s.length < 80;
+  }
+
+  /* ------------------------------------------------------------- ASCII tab */
+
+  var TAB_CHARS = /[-0-9|hpbr\/\\s~xX()<>\[\].*=^vtTPM ]/;
+  function tabLineInfo(line) {
+    var raw = String(line).replace(/\t/g, '    ').replace(/\s+$/, '');
+    var i = 0;
+    while (i < raw.length && raw.charAt(i) === ' ') i++;
+    var label = null, lm = /^([A-Ga-g](?:#|b(?=[\s|:\-]))?)/.exec(raw.slice(i));
+    if (lm && /^[\s|:\-)\]]/.test(raw.slice(i + lm[1].length))) { label = lm[1]; i += label.length; }
+    while (raw.charAt(i) === ' ') i++;
+    if (/[:)\]]/.test(raw.charAt(i))) i++;
+    var body = raw.slice(i);
+    if (!label && !/^[|\-]/.test(body)) return null;
+    var lastBar = body.lastIndexOf('|'), repeat = 1;
+    if (lastBar >= 0 && !/-/.test(body.slice(lastBar + 1))) {
+      var tail = body.slice(lastBar + 1), rm = /x\s*(\d+)|(\d+)\s*x/i.exec(tail);
+      if (rm) repeat = clamp(+(rm[1] || rm[2]), 1, 16);
+      body = body.slice(0, lastBar + 1);
+    }
+    var dashes = 0, bad = 0, nonSpace = 0;
+    for (var k = 0; k < body.length; k++) {
+      var ch = body.charAt(k);
+      if (ch === '-') dashes++;
+      if (ch !== ' ') nonSpace++;
+      if (!TAB_CHARS.test(ch)) bad++;
+    }
+    if (dashes < 4 || bad > nonSpace * 0.1 || dashes < nonSpace * 0.4) return null;
+    return { label: label, body: body, bodyStart: i, repeat: repeat };
+  }
+
+  function scanTabBody(body) {
+    var notes = [], bars = [], i = 0, n = body.length, last = null;
+    function fretAt(p) {
+      var j = p + 1;
+      if (j < n && /\d/.test(body.charAt(j)) && +body.slice(p, j + 1) <= 24) j++;
+      return { f: +body.slice(p, j), end: j };
+    }
+    while (i < n) {
+      var ch = body.charAt(i);
+      if (ch === '|') { bars.push(i); i++; continue; }
+      if (/\d/.test(ch)) {
+        var fa = fretAt(i), note = { col: i, f: fa.f, wide: fa.end - i > 1 };
+        var k = i - 1;
+        if (body.charAt(k) === '(') { note.ghost = true; k--; }
+        if (body.charAt(k) === '<' || body.charAt(k) === '[') { note.harmonic = true; k--; }
+        var pc = body.charAt(k);
+        if (last && (pc === 'h' || pc === 'p')) note.tech = pc;
+        else if (last && (pc === '/' || pc === '\\' || pc === 's')) note.tech = 's';
+        i = fa.end;
+        while (i < n && /[)>\]]/.test(body.charAt(i))) i++;
+        if (body.charAt(i) === 'b') {
+          i++;
+          var bm = /^\(?(\d{1,2})\)?/.exec(body.slice(i));
+          var target = bm ? +bm[1] : note.f + 2;
+          if (bm) i += bm[0].length;
+          note.bend = target > note.f ? clamp(target - note.f, 1, 3) : 2;
+          if (body.charAt(i) === 'r') {
+            var rcol = i;
+            i++;
+            var rm = /^\(?(\d{1,2})\)?/.exec(body.slice(i));
+            if (rm) { rcol = i; i += rm[0].length; }
+            notes.push(note);
+            note = { col: rcol, f: note.f, release: true, wide: note.wide };
+          }
+        }
+        while (body.charAt(i) === '~') { note.vib = true; i++; }
+        notes.push(note); last = note;
+        continue;
+      }
+      if (ch === 'x' || ch === 'X') { last = { col: i, f: 'x', dead: true }; notes.push(last); i++; continue; }
+      if (ch === '~' && last) { last.vib = true; i++; continue; }
+      i++;
+    }
+    return { notes: notes, bars: bars };
+  }
+
+  /* find 6-line tab systems in a list of lines */
+  function findTabSystems(lines, warnings) {
+    var infos = lines.map(tabLineInfo), systems = [], i = 0;
+    while (i < lines.length) {
+      if (!infos[i]) { i++; continue; }
+      var j = i;
+      while (j < lines.length && infos[j]) j++;
+      var block = [];
+      for (var k = i; k < j; k++) block.push({ idx: k, info: infos[k] });
+      if (block.length >= 4) {
+        if (block.length > 6 && block.length % 6 !== 0) {
+          var labeled = block.filter(function (b) { return b.info.label; });
+          if (labeled.length === 6 || labeled.length % 6 === 0) block = labeled;
+        }
+        if (block.length % 6 === 0) {
+          for (var c = 0; c < block.length; c += 6) systems.push({ lines: block.slice(c, c + 6), strings: 6 });
+        } else if (block.length === 4) {
+          systems.push({ lines: block, strings: 4 });
+          if (warnings && warnings.indexOf(BASS_WARN) < 0) warnings.push(BASS_WARN);
+        } else if (block.length === 7) {
+          systems.push({ lines: block.slice(0, 6), strings: 6 });
+          if (warnings && warnings.indexOf(SEVEN_WARN) < 0) warnings.push(SEVEN_WARN);
+        } else if (warnings) warnings.push('A tab block with ' + block.length + ' lines (line ' + (i + 1) + ') was skipped: guitar tab needs six lines.');
+      }
+      i = j;
+    }
+    return systems;
+  }
+  var BASS_WARN = 'This looks like 4-string bass tab: it was placed on the guitar\'s four lowest strings (same frets, one octave higher).';
+  var SEVEN_WARN = 'This looks like 7-string guitar tab: the lowest string was left out.';
+
+  /* tuning from the string labels (top line = string 1) */
+  function tuningFromLabels(sys) {
+    if (sys.strings !== 6) return null;
+    var labels = sys.lines.map(function (l) { return l.info.label; });
+    if (labels.some(function (l) { return !l; })) return null;
+    var pcs = labels.map(function (l) { return TH().pcOf(l.charAt(0).toUpperCase() + l.slice(1)); });
+    if (pcs.some(function (p) { return p == null; })) return null;
+    return nearestTuning(pcs.slice().reverse());
+  }
+
+  /* snap positions (beats) to the coarsest grid (8ths, 16ths, 32nds) that keeps every onset distinct and fits well */
+  function quantBar(xs, bb, strict) {
+    var grids = [0.5, 0.25, 0.125];
+    for (var gi = 0; gi < grids.length; gi++) {
+      var g = grids[gi], ok = true, q = [], err = 0, last = gi === grids.length - 1 && !strict;
+      for (var i = 0; i < xs.length; i++) {
+        var v = Math.round(xs[i] / g) * g;
+        if (Math.abs(v - xs[i]) > 0.3 * g + 0.05 && !last) { ok = false; break; }
+        if (v > bb - g) v = bb - g;
+        if (i && v <= q[i - 1] + 1e-9) { if (!last) { ok = false; break; } v = q[i - 1] + g; }
+        err += Math.abs(v - xs[i]);
+        q.push(v);
+      }
+      if (ok) return { q: q, grid: g, err: xs.length ? err / xs.length : 0 };
+    }
+    return null;
+  }
+  /* columns of the onsets inside one bar -> beats. The bar's content runs from column cs over w columns; tab writers
+     usually leave a dash or two after the bar line, so the leading offset that fits the grid best is used. */
+  function fitBar(cols, cs, w, bb, maxLead) {
+    var best = null;
+    var lim = cols.length ? Math.min(cols[0] - cs, maxLead) : 0;
+    for (var lead = 0; lead <= lim; lead++) {
+      var span = Math.max(1, w - lead);
+      var xs = cols.map(function (c) { return Math.max(0, (c - cs - lead) / span * bb); });
+      var r = quantBar(xs, bb, lead < lim) || quantBar(xs, bb, false);
+      if (!r) continue;
+      var cost = r.err + (r.grid === 0.25 ? 0.12 : r.grid === 0.125 ? 0.3 : 0) + lead * 0.005;
+      if (!best || cost < best.cost) best = { cost: cost, q: r.q, lead: lead, span: span };
+    }
+    return best || { q: cols.map(function (c, i) { return i * 0.25; }), lead: 0, span: Math.max(1, w) };
+  }
+
+  /**
+   * Plain-text ASCII guitar tab -> Score. Rhythm is inferred from the column spacing (proportional within each bar,
+   * quantised to 8ths or 16ths), so score.approximateRhythm = true.
+   */
+  function fromTabText(text, opts) {
+    opts = opts || {};
+    var warnings = [];
+    var lines = String(text || '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n');
+    var systems = findTabSystems(lines, warnings);
+    if (!systems.length) fail("No guitar tab was found in this text. Tab needs six lines like e|---0---| (one per string).");
+    var meta = readMeta(lines.filter(function (l, i) { return !tabLineInfo(l); }));
+    var timeSig = opts.timeSig || meta.timeSig || [4, 4], bb = barBeats(timeSig);
+    var tun = opts.tuning ? GU().tuning(opts.tuning) : meta.tuning || null;
+    if (!tun) {
+      var lt = tuningFromLabels(systems[0]);
+      if (lt) {
+        if (systems.some(function (s) { var x = tuningFromLabels(s); return x && x.join() !== lt.join(); })) warnings.push('The string names change between tab lines; the first ones were used.');
+        tun = lt;
+      }
+    }
+    if (!tun) tun = GU().tuning('standard');
+    var capo = opts.capo != null ? opts.capo : meta.capo || 0;
+
+    // scan every system
+    var gaps = [];
+    systems.forEach(function (sys) {
+      var labelsTop = sys.lines[0].info.label, labelsBot = sys.lines[sys.lines.length - 1].info.label;
+      var order = sys.lines.slice();
+      if (sys.strings === 6 && labelsTop === 'E' && labelsBot === 'e') order.reverse();   // written low string first
+      sys.scans = order.map(function (l, k) {
+        var sc = scanTabBody(l.info.body);
+        sc.s = sys.strings === 4 ? k + 3 : k + 1;
+        return sc;
+      });
+      sys.width = Math.max.apply(null, order.map(function (l) { return l.info.body.length; }));
+      sys.repeat = Math.max.apply(null, order.map(function (l) { return l.info.repeat; }));
+      sys.topStart = sys.lines[0].info.bodyStart;
+      // events: notes on different strings in the same column (two-digit frets may shift a column)
+      var all = [];
+      sys.scans.forEach(function (sc) { sc.notes.forEach(function (n) { n.s = sc.s; all.push(n); }); });
+      all.sort(function (a, b) { return a.col - b.col || a.s - b.s; });
+      var evs = [];
+      all.forEach(function (n) {
+        var e = evs[evs.length - 1];
+        var tol = e && (e.wide || n.wide) ? 1 : 0;
+        if (e && n.col - e.col <= tol && !e.strings[n.s]) { e.notes.push(n); e.strings[n.s] = 1; if (n.wide) e.wide = true; }
+        else evs.push({ col: n.col, notes: [n], strings: (function () { var o = {}; o[n.s] = 1; return o; })(), wide: !!n.wide });
+      });
+      sys.events = evs;
+      // bar lines: columns where at least half the lines have '|'
+      var cnt = {};
+      sys.scans.forEach(function (sc) { sc.bars.forEach(function (c) { cnt[c] = (cnt[c] || 0) + 1; }); });
+      sys.bars = Object.keys(cnt).map(Number).filter(function (c) { return cnt[c] >= Math.ceil(sys.scans.length / 2); }).sort(function (a, b) { return a - b; });
+      // drop double bar lines (adjacent columns)
+      sys.bars = sys.bars.filter(function (c, k) { return k === 0 || c - sys.bars[k - 1] > 1; });
+      for (var k = 1; k < evs.length; k++) {
+        var between = sys.bars.some(function (c) { return c > evs[k - 1].col && c < evs[k].col; });
+        if (!between) gaps.push(evs[k].col - evs[k - 1].col);
+      }
+    });
+    gaps.sort(function (a, b) { return a - b; });
+    var medGap = gaps.length ? Math.max(1, gaps[gaps.length >> 1]) : 3;
+    var leadMax = Math.max(2, medGap);
+
+    var events = [], chordsAt = [], sections = [], t0 = 0, anyBars = false, barEnds = [];
+    systems.forEach(function (sys) {
+      // segments between bar lines
+      var cuts = sys.bars, segs = [];
+      var bounds = [-1].concat(cuts).concat([sys.width]);
+      for (var k = 0; k + 1 < bounds.length; k++) {
+        var a = bounds[k], b = bounds[k + 1];
+        if (b - a - 1 < 1 && !(k > 0 && k + 1 < bounds.length - 1)) continue;
+        var inner = k > 0 && k + 1 < bounds.length - 1;
+        var evs = sys.events.filter(function (e) { return e.col > a && e.col < b; });
+        if (!evs.length && (!inner || b - a - 1 < 2)) continue;
+        segs.push({ a: a, b: b, evs: evs });
+      }
+      var barMode = cuts.length >= 2;
+      if (barMode) anyBars = true;
+      var sysEvents = [], sysLen;
+      // column -> beat inside this system (bars: proportional per bar; no bars: one median gap = an eighth note)
+      var colToBeat;
+      if (barMode) {
+        segs.forEach(function (sg, si) {
+          var w = sg.b - sg.a - 1, cs = sg.a + 1;
+          var fit = fitBar(sg.evs.map(function (e) { return e.col; }), cs, w, bb, leadMax);
+          sg.map = function (col) { return (col - cs - fit.lead) / fit.span * bb; };
+          sg.evs.forEach(function (e, k) { e.t = si * bb + fit.q[k]; sysEvents.push(e); });
+          barEnds.push(t0 + (si + 1) * bb);
+        });
+        sysLen = segs.length * bb;
+        // chord names: snap to the beat (a name written just after a bar line belongs to beat 1)
+        colToBeat = function (col) {
+          for (var si = 0; si < segs.length; si++) if (col < segs[si].b || si === segs.length - 1) return si * bb + clamp(Math.floor(Math.max(0, segs[si].map(col)) + 0.35), 0, bb - 1);
+          return 0;
+        };
+      } else {
+        var c0 = sys.events.length ? sys.events[0].col - Math.min(sys.events[0].col, leadMax) : 0;
+        var raw = sys.events.map(function (e) { return (e.col - c0) / medGap * 0.5; });
+        var q = [];
+        raw.forEach(function (x, k) { var v = Math.round(x * 4) / 4; if (k && v <= q[k - 1]) v = q[k - 1] + 0.25; q.push(v); });
+        sys.events.forEach(function (e, k) { e.t = q[k]; sysEvents.push(e); });
+        var lastT = q.length ? q[q.length - 1] + 0.5 : 0;
+        sysLen = Math.max(lastT, Math.ceil(((sys.width - c0) / medGap * 0.5) * 2) / 2);
+        colToBeat = function (col) { return Math.max(0, Math.floor((col - c0) / medGap * 0.5 + 0.35)); };
+      }
+      // chord names written above the system, section names above that
+      var above = sys.lines[0].idx - 1;
+      var chordLine = above >= 0 ? chordLineInfo(lines[above]) : null;
+      var sysChords = [];
+      if (chordLine) {
+        chordLine.items.forEach(function (it) {
+          if (it.kind !== 'chord') return;
+          sysChords.push({ t: colToBeat(it.col - sys.topStart), symbol: it.symbol === 'N.C.' ? null : it.symbol });
+        });
+        above--;
+      }
+      for (var up = above; up >= 0 && up >= above - 2; up--) {
+        if (!lines[up].trim()) continue;
+        var sn = sectionName(lines[up]);
+        if (sn) sections.push({ name: sn, at: t0 });
+        break;
+      }
+      for (var r = 0; r < sys.repeat; r++) {
+        var off = t0 + r * sysLen;
+        sysEvents.forEach(function (e) { events.push({ t: off + e.t, notes: e.notes }); });
+        sysChords.forEach(function (c) { chordsAt.push({ t: off + c.t, symbol: c.symbol }); });
+        if (r > 0 && barMode) for (var bi = 0; bi < segs.length; bi++) barEnds.push(off + (bi + 1) * bb);
+      }
+      t0 += sysLen * sys.repeat;
+    });
+    if (!events.length) fail('This tab has no notes in it.');
+    events.sort(function (a, b) { return a.t - b.t; });
+    var total = Math.ceil(t0 / bb - 1e-9) * bb;
+    var notes = [];
+    events.forEach(function (e, k) {
+      var next = k + 1 < events.length ? events[k + 1].t : null;
+      var barEnd = null;
+      for (var bi = 0; bi < barEnds.length; bi++) if (barEnds[bi] > e.t + 1e-9) { barEnd = barEnds[bi]; break; }
+      var end = next != null ? next : barEnd != null ? barEnd : Math.min(total, e.t + 1);
+      if (end <= e.t) end = e.t + 0.25;
+      e.notes.forEach(function (n) {
+        if (n.f !== 'x' && n.f > 24) return;
+        notes.push(noteObj(e.t, end - e.t, n.s, n.f, tun, capo, {
+          dead: n.dead, tech: n.tech, bend: n.bend, release: n.release, vib: n.vib, vel: n.ghost ? 0.45 : 0.8
+        }));
+      });
+    });
+    var chords = finishLane(chordsAt, total);
+    warnings.unshift('The rhythm was guessed from the spacing of the tab' + (anyBars ? ' inside each bar' : '') + ', so note lengths are approximate.');
+    var score = guitarScore({
+      title: opts.title || meta.title || firstTitleLine(lines) || titleFromFileName(opts.fileName),
+      composer: meta.composer || '', bpm: opts.bpm || meta.bpm || 80, timeSig: timeSig, key: meta.key || null,
+      tuning: tun, capo: capo, totalBeats: total, approximateRhythm: true, warnings: warnings, source: 'tab'
+    }, notes, { chords: chords });
+    if (sections.length) score.sections = sections;
+    return score;
+  }
+  function firstTitleLine(lines) {
+    for (var i = 0; i < Math.min(lines.length, 6); i++) {
+      var s = lines[i].trim();
+      if (!s) continue;
+      if (tabLineInfo(lines[i]) || chordLineInfo(lines[i]) || sectionName(s) || isMetaLine(s) || /\[[^\]]+\]/.test(s)) return null;
+      if (s.length <= 60 && (i + 1 >= lines.length || !lines[i + 1].trim() || isMetaLine(lines[i + 1]))) return s.replace(/^#+\s*/, '');
+      return null;
+    }
+    return null;
+  }
+
+  /* ---------------------------------------------------------- chord sheets */
+
+  function inlineChords(line) {
+    var re = /\[([^\]]+)\]/g, m, out = [], text = '', last = 0, any = false;
+    while ((m = re.exec(line))) {
+      var c = normalizeChord(m[1]);
+      if (!c) return null;
+      text += line.slice(last, m.index);
+      out.push({ col: text.length, kind: 'chord', symbol: c.symbol, simplified: c.simplified, text: m[1] });
+      last = m.index + m[0].length; any = true;
+    }
+    if (!any) return null;
+    text += line.slice(last);
+    return { items: out, text: text.replace(/\s+/g, ' ').trim() };
+  }
+
+  /* chord items of one line -> [{symbol, beats}] following the line's own rhythm hints */
+  function lineChordBeats(items, bb, withLyrics) {
+    var hasBars = items.some(function (it) { return it.kind === 'mark' && /\|/.test(it.text); });
+    var hasBeats = items.some(function (it) { return it.kind === 'mark' && /^(\/+|\.+)$/.test(it.text); });
+    var out = [], repeat = 1, lastBar = null;
+    items.forEach(function (it) { var m; if (it.kind === 'mark' && (m = /x\s?(\d+)|(\d+)\s?x/i.exec(it.text))) repeat = clamp(+(m[1] || m[2]), 1, 16); });
+    if (hasBars) {
+      var bars = [[]];
+      items.forEach(function (it) {
+        if (it.kind === 'mark' && /\|/.test(it.text)) { bars.push([]); return; }
+        bars[bars.length - 1].push(it);
+      });
+      bars.forEach(function (bar) {
+        if (bar.length === 1 && bar[0].text === '%' && lastBar) { out = out.concat(lastBar); return; }
+        var ch = [];
+        bar.forEach(function (it) {
+          if (it.kind === 'chord') ch.push({ symbol: it.symbol, beats: 1, marks: 0 });
+          else if (/^(\/+|\.+)$/.test(it.text) && ch.length) { ch[ch.length - 1].marks += it.text.length; }
+        });
+        if (!ch.length) return;
+        var marked = ch.some(function (c) { return c.marks; });
+        var res = ch.map(function (c) { return { symbol: c.symbol, beats: marked ? 1 + c.marks : bb / ch.length }; });
+        lastBar = res; out = out.concat(res);
+      });
+    } else if (hasBeats) {
+      items.forEach(function (it) {
+        if (it.kind === 'chord') out.push({ symbol: it.symbol, beats: 1 });
+        else if (/^(\/+|\.+)$/.test(it.text) && out.length) out[out.length - 1].beats += it.text.length;
+      });
+    } else {
+      var ch2 = items.filter(function (it) { return it.kind === 'chord'; });
+      for (var i = 0; i < ch2.length; i++) {
+        // two chords squeezed over neighbouring syllables share one bar
+        var nx = ch2[i + 1];
+        if (withLyrics && nx && bb % 2 === 0 && nx.col - ch2[i].col <= ch2[i].text.length + 3) {
+          out.push({ symbol: ch2[i].symbol, beats: bb / 2 }, { symbol: nx.symbol, beats: bb / 2 });
+          i++;
+        } else out.push({ symbol: ch2[i].symbol, beats: bb });
+      }
+    }
+    var all = [];
+    for (var r = 0; r < repeat; r++) all = all.concat(out);
+    return all;
+  }
+
+  /**
+   * Chord sheet -> Score with a chord lane (no notes). Understands chords written above lyrics, ChordPro inline chords
+   * ("[G]Amazing [C]grace"), chord-only lines with bars "| G / / / | C . D . |", repeat marks "x2", section headers
+   * ("[Chorus]", "Verse 2:", {soc}) and ChordPro directives. One bar per chord unless the line says otherwise.
+   */
+  function fromChordSheet(text, opts) {
+    opts = opts || {};
+    var lines = String(text || '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n');
+    var meta = readMeta(lines);
+    var timeSig = opts.timeSig || meta.timeSig || [4, 4], bb = barBeats(timeSig);
+    var warnings = [], lane = [], lyrics = [], sections = [], t = 0, lastSym = null, simplified = {}, inTab = false, skippedTab = false;
+    function addChords(list) {
+      list.forEach(function (c) {
+        var sym = c.symbol === 'N.C.' ? null : c.symbol;
+        lane.push({ t: t, d: c.beats, symbol: sym });
+        t += c.beats;
+        if (sym) lastSym = sym;
+      });
+    }
+    function holdBar() { lane.push({ t: t, d: bb, symbol: lastSym }); t += bb; }
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i], s = line.trim();
+      if (!s) continue;
+      if (/^\{\s*(start_of_tab|sot)\b/i.test(s)) { inTab = true; skippedTab = true; continue; }
+      if (/^\{\s*(end_of_tab|eot)\b/i.test(s)) { inTab = false; continue; }
+      if (inTab || tabLineInfo(line)) { if (!inTab) skippedTab = true; continue; }
+      var sec = sectionName(s);
+      if (sec) { if (sec !== 'Tab') sections.push({ name: sec, at: t }); continue; }
+      if (isMetaLine(s) || /^\{[^}]*\}$/.test(s)) continue;
+      var cl = chordLineInfo(line);
+      if (cl) {
+        if (cl.label) sections.push({ name: cl.label.replace(/^./, function (c) { return c.toUpperCase(); }), at: t });
+        cl.items.forEach(function (it) { if (it.simplified) simplified[it.text] = it.symbol; });
+        // the next line is the lyric under these chords?
+        var nxt = lines[i + 1], lyric = nxt != null && nxt.trim() && !chordLineInfo(nxt) && !sectionName(nxt.trim()) && !tabLineInfo(nxt) && !isMetaLine(nxt.trim()) && !inlineChords(nxt) ? nxt : null;
+        var start = t;
+        addChords(lineChordBeats(cl.items, bb, !!lyric));
+        if (lyric) { lyrics.push({ t: start, text: lyric.trim().replace(/\s+/g, ' ') }); i++; }
+        continue;
+      }
+      var inl = inlineChords(line);
+      if (inl) {
+        inl.items.forEach(function (it) { if (it.simplified) simplified[it.text] = it.symbol; });
+        var st = t;
+        addChords(lineChordBeats(inl.items, bb, !!inl.text));
+        if (inl.text) lyrics.push({ t: st, text: inl.text });
+        continue;
+      }
+      if (i === firstContentLine(lines) && !meta.title && s.length <= 60 && (!lines[i + 1] || !lines[i + 1].trim() || isMetaLine(lines[i + 1]))) { meta.title = s.replace(/^#+\s*/, ''); continue; }
+      // a lyric line without chords: the last chord carries on for a bar
+      lyrics.push({ t: t, text: s.replace(/\s+/g, ' ') });
+      holdBar();
+    }
+    if (!lane.some(function (c) { return c.symbol; })) fail('No chords were found in this text. Chords can be written above the lyrics or inline like [G].');
+    // trailing lyric-only bars after the last chord stay; leading ones without any chord are N.C.
+    var chords = finishLane(lane.map(function (c) { return { t: c.t, d: c.d, symbol: c.symbol }; }), t);
+    var keys = Object.keys(simplified);
+    if (keys.length) warnings.push('Some chords were simplified to ones the app knows: ' + keys.slice(0, 8).map(function (k) { return k + ' → ' + simplified[k]; }).join(', ') + (keys.length > 8 ? ', …' : '') + '.');
+    if (skippedTab) warnings.push('Tab sections inside this chord sheet were skipped (import them separately as tab).');
+    warnings.unshift('Each chord was given one bar unless the sheet showed the rhythm, so the timing is approximate.');
+    var pattern = opts.strum || (bb === 3 ? 'D-DUDU' : timeSig[0] === 6 && timeSig[1] === 8 ? 'D-UD-U' : 'D-DU-UDU');
+    var total = Math.ceil(t / bb - 1e-9) * bb;
+    var score = guitarScore({
+      title: opts.title || meta.title || titleFromFileName(opts.fileName), composer: meta.composer || '',
+      bpm: opts.bpm || meta.bpm || 80, timeSig: timeSig, key: meta.key || null,
+      tuning: meta.tuning || GU().tuning('standard'), capo: opts.capo != null ? opts.capo : meta.capo || 0,
+      totalBeats: total, approximateRhythm: true, warnings: warnings, source: 'chordsheet', kind: 'chords'
+    }, [], { chords: chords, strums: GU().strumEvents(chords, pattern, timeSig) });
+    score.strum = pattern;
+    score.lyrics = lyrics;
+    if (sections.length) score.sections = sections;
+    return score;
+  }
+  function firstContentLine(lines) {
+    for (var i = 0; i < lines.length; i++) if (lines[i].trim()) return i;
+    return -1;
+  }
+
+  /* ---------------------------------------------------------------- text */
+
+  var GTAB_TOKEN = /^(?:[DU]?(?:[1-6]:(?:x|\d{1,2})[hps]?(?:b[123]?|r)?v?(?:@[1-4T])?!?)(?:\+[1-6]:(?:x|\d{1,2})[hps]?(?:b[123]?|r)?v?(?:@[1-4T])?!?)*|r)\/(?:\d+:\d+|\d*\.?\d+)$/;
+  /** What kind of text is this? 'musicxml' | 'tab' | 'gtab' | 'chords' | null */
+  function detectText(text) {
+    var s = String(text || '');
+    if (/^\s*</.test(s) && /<score-(partwise|timewise)/.test(s.slice(0, 5000))) return 'musicxml';
+    var lines = s.replace(/\r\n?/g, '\n').split('\n');
+    var toks = s.replace(/\|/g, ' ').split(/\s+/).filter(Boolean);
+    if (toks.length && toks.filter(function (x) { return GTAB_TOKEN.test(x); }).length >= toks.length * 0.9) return 'gtab';
+    var systems = findTabSystems(lines, null);
+    var tabLines = 0, chordish = 0;
+    systems.forEach(function (sy) { tabLines += sy.lines.length; });
+    lines.forEach(function (l) { if (!tabLineInfo(l) && (chordLineInfo(l) || inlineChords(l))) chordish++; });
+    if (systems.length && tabLines >= chordish) return 'tab';
+    if (chordish) return 'chords';
+    if (systems.length) return 'tab';
+    return null;
+  }
+
+  /** Pasted or loaded text -> Score (ASCII tab, chord sheet / ChordPro, GTab, or MusicXML). */
+  function fromText(text, opts) {
+    opts = opts || {};
+    var kind = opts.kind || detectText(text);
+    if (kind === 'musicxml') return fromMusicXML(text, opts.fileName, opts);
+    if (kind === 'tab') return fromTabText(text, opts);
+    if (kind === 'chords') return fromChordSheet(text, opts);
+    if (kind === 'gtab') {
+      var song = { title: opts.title || titleFromFileName(opts.fileName), tab: String(text).trim(), bpm: opts.bpm || 80, timeSig: opts.timeSig || [4, 4], tuning: opts.tuning || 'standard', capo: opts.capo || 0 };
+      var sc = GU().songToScore(song);
+      sc.notes.forEach(function (n) { n.vel = n.accent ? 0.95 : 0.75; });
+      var bb = barBeats(song.timeSig);
+      sc.totalBeats = Math.ceil(sc.totalBeats / bb - 1e-9) * bb;
+      sc.warnings = []; sc.source = 'gtab'; sc.approximateRhythm = false; sc.tuningName = tuningName(sc.tuning);
+      return sc;
+    }
+    fail("Couldn't find guitar tab or chords in this text. Paste tab (six lines like e|---0---|) or a chord sheet (chords above the lyrics, or [G] inline).");
   }
 
   /* =================================================================== AUDIO */
@@ -718,7 +1654,7 @@
   function modelCandidates() {
     if (config.modelUrls) return config.modelUrls.slice();
     var list = [];
-    var proto = (location && location.protocol) || '';
+    var proto = (typeof location !== 'undefined' && location && location.protocol) || '';
     if (proto === 'http:' || proto === 'https:') {
       try { list.push(new URL(MODEL_LOCAL_URL, document.baseURI).href); } catch (e) { list.push(MODEL_LOCAL_URL); }
     }
@@ -754,7 +1690,7 @@
       var urls = modelCandidates(), lastErr = null;
       for (var i = 0; i < urls.length; i++) {
         try {
-          onStatus && onStatus('Loading the piano transcription model…');
+          onStatus && onStatus('Loading the transcription model…');
           var model = await withTimeout(/models\/basic-pitch\/model\.json$/.test(urls[i]) && urls[i].indexOf('cdn.jsdelivr') < 0 ? loadLocalModel(tf, urls[i]) : tf.loadGraphModel(urls[i]), config.loadTimeoutMs, 'model');
           engineState.modelUrl = urls[i];
           // warm up (compiles shaders) and verify the output shapes
@@ -1370,7 +2306,7 @@
     return best;
   }
 
-  /** Raw transcription (seconds) -> practisable Score */
+  /** Raw transcription (seconds) -> practisable guitar Score */
   function notesToScore(raw, info) {
     var duration = info.duration;
     var warnings = info.warnings || [];
@@ -1427,7 +2363,7 @@
         var u0 = toBeat(n.start) - shift, u1 = toBeat(n.start + n.dur) - shift;
         var unit = unitAt(u0), t = Math.round(u0 / unit) * unit, dRaw = u1 - u0, d;
         if (dRaw > 2) d = Math.round(dRaw * 2) / 2; else d = Math.max(unit, Math.round(dRaw / unit) * unit);
-        notes.push({ midi: n.midi, t: Math.max(0, t), d: d, hand: 'R', finger: null, vel: clamp(0.35 + 0.65 * n.amp, 0.2, 1) });
+        notes.push({ midi: n.midi, t: Math.max(0, t), d: d, vel: clamp(0.35 + 0.65 * n.amp, 0.2, 1) });
       });
       beatTimes = [];
       var p0 = bt0[1] - bt0[0], p1 = bt0[bt0.length - 1] - bt0[bt0.length - 2];
@@ -1443,7 +2379,7 @@
       offset = raw.length ? Math.max(0, Math.floor(first * 4) / 4 - 0) : 0;
       offset = Math.min(offset, first);
       raw.forEach(function (n) {
-        notes.push({ midi: n.midi, t: Math.round((n.start - offset) * 100) / 100, d: Math.max(0.05, Math.round(n.dur * 100) / 100), hand: 'R', finger: null, vel: clamp(0.35 + 0.65 * n.amp, 0.2, 1) });
+        notes.push({ midi: n.midi, t: Math.round((n.start - offset) * 100) / 100, d: Math.max(0.05, Math.round(n.dur * 100) / 100), vel: clamp(0.35 + 0.65 * n.amp, 0.2, 1) });
       });
       if (raw.length) warnings.push('The tempo was not steady enough to line the notes up to a beat grid, so the original timing is kept (1 beat = 1 second).');
     }
@@ -1457,41 +2393,21 @@
       dedup.push(n);
     });
     notes = dedup;
-    splitHands(notes, useBeats ? 0.01 : 0.035);
-    notes = capPolyphony(notes, 5, useBeats ? 0.01 : 0.035);
+    var tun = GU().tuning(info.tuning), capo = info.capo || 0;
+    var g = guitarize(notes, { tuning: tun, capo: capo, chordEps: useBeats ? 0.01 : 0.035 });
     var meta = {
-      title: info.title, composer: '', bpm: bpm, timeSig: [4, 4],
+      title: info.title, composer: '', bpm: bpm, timeSig: [4, 4], tuning: tun, capo: capo,
       key: estimateKey(notes),
-      totalBeats: 0,
+      totalBeats: 0, approximate: true, approximateRhythm: !useBeats,
+      warnings: warnings.concat(g.warnings), source: 'audio',
       extra: {
-        source: 'audio', approximate: true, engine: info.engine,
-        audio: { duration: Math.round(duration * 100) / 100, quantized: useBeats, beatTimes: beatTimes, offset: offset, tempoClarity: clarity == null ? null : Math.round(clarity * 100) / 100 },
-        warnings: warnings
+        engine: info.engine,
+        audio: { duration: Math.round(duration * 100) / 100, quantized: useBeats, beatTimes: beatTimes, offset: offset, tempoClarity: clarity == null ? null : Math.round(clarity * 100) / 100 }
       }
     };
-    var end = 0; notes.forEach(function (n) { end = Math.max(end, n.t + n.d); });
+    var end = 0; g.notes.forEach(function (n) { end = Math.max(end, n.t + n.d); });
     meta.totalBeats = useBeats ? Math.ceil(end / 4 - 1e-9) * 4 : Math.ceil(end);
-    return makeScore(meta, notes);
-  }
-
-  function capPolyphony(notes, max, eps) {
-    var out = [];
-    ['R', 'L'].forEach(function (h) {
-      var hs = notes.filter(function (n) { return n.hand === h; }).sort(function (a, b) { return a.t - b.t; });
-      var i = 0;
-      while (i < hs.length) {
-        var g = [hs[i]], t0 = hs[i].t; i++;
-        while (i < hs.length && hs[i].t - t0 <= eps) g.push(hs[i++]);
-        if (g.length > max) {
-          g.sort(function (a, b) { return a.midi - b.midi; });
-          var keep = [h === 'R' ? g[g.length - 1] : g[0]];
-          var rest = g.filter(function (n) { return n !== keep[0]; }).sort(function (a, b) { return b.vel - a.vel; });
-          g = keep.concat(rest.slice(0, max - 1));
-        }
-        out = out.concat(g);
-      }
-    });
-    return out;
+    return guitarScore(meta, g.notes);
   }
 
   /* --------------------------------------------------------------- fromAudio */
@@ -1564,9 +2480,9 @@
     var res = await transcribe(file, opts);
     res.progress(0.95, 'Lining the notes up to the beat…');
     await sleep(0);
-    if (!res.notes.length) fail('No piano notes could be found in this recording. Try a clearer recording of solo piano.');
+    if (!res.notes.length) fail('No notes could be found in this recording. Try a clearer recording of solo guitar.');
     var title = titleFromFileName(opts.fileName || (file && file.name) || 'Recording');
-    var score = notesToScore(res.notes, { duration: res.duration, engine: res.engine, title: title, warnings: res.warnings });
+    var score = notesToScore(res.notes, { duration: res.duration, engine: res.engine, title: title, warnings: res.warnings, tuning: opts.tuning, capo: opts.capo, beat: opts.beat });
     if (opts.includeRaw) score.rawNotes = res.notes.map(function (n) { return { midi: n.midi, start: r6(n.start), dur: r6(n.dur), amp: r6(n.amp) }; });
     res.progress(1, 'Done');
     return score;
@@ -1574,19 +2490,30 @@
 
   PA.importer = {
     fromMidi: fromMidi,
+    midiParts: midiParts,
     fromMusicXML: fromMusicXML,
+    fromTabText: fromTabText,
+    fromChordSheet: fromChordSheet,
+    fromText: fromText,
+    detectText: detectText,
     fromFile: fromFile,
     fromAudio: fromAudio,
+    toSong: toSong,
+    normalizeChord: normalizeChord,
     audioEngineInfo: audioEngineInfo,
     TFJS_URL: TFJS_URL,
     TFJS_VERSION: TFJS_VERSION,
     MODEL_URL: MODEL_LOCAL_URL,
     MODEL_FILES: ['models/basic-pitch/model.json', 'models/basic-pitch/weights.json'],
     MODEL_CDN_URL: MODEL_CDN_URL,
+    ACCEPT: '.mid,.midi,.kar,.musicxml,.xml,.mxl,.mp3,.wav,.ogg,.oga,.opus,.m4a,.aac,.flac,.webm,.txt,.tab,.crd,.chopro,.chordpro,.cho,.pro,audio/*',
     config: config,
+    GUITAR: GUITAR,
     // exposed for tests / advanced use
     _internal: {
-      splitHands: splitHands, SPLIT: SPLIT, openZip: openZip, sniff: sniff, transcribe: transcribe, notesToScore: notesToScore,
+      guitarize: guitarize, thinChord: thinChord, parseMidiFile: parseMidiFile, tabLineInfo: tabLineInfo, scanTabBody: scanTabBody,
+      findTabSystems: findTabSystems, chordLineInfo: chordLineInfo, parseTuningText: parseTuningText, readMeta: readMeta,
+      openZip: openZip, sniff: sniff, transcribe: transcribe, notesToScore: notesToScore,
       outputToNotesPoly: outputToNotesPoly, frameToTime: frameToTime, cleanNotes: cleanNotes, estimateBeats: estimateBeats,
       estimateKey: estimateKey, decodeAudio: decodeAudio, runBuiltin: runBuiltin, resample: resample, ensureBasicPitch: ensureBasicPitch,
       resetEngine: function () { modelPromise = null; engineState.engine = 'basic-pitch'; engineState.ready = false; engineState.error = null; engineState.modelUrl = null; }
