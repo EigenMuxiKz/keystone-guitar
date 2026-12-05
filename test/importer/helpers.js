@@ -1,18 +1,19 @@
 // Shared helpers for the importer tests (Node, no dependencies).
 const zlib = require('zlib');
 
-/* ---------- tiny test runner ---------- */
+/* ---------- tiny test runner ----------
+   r.test(name, fn) queues a test (fn may be async); r.done() runs them one after another (async tests touch shared
+   state such as PA.importer.config or globals, so they must not overlap) and returns {pass, fail}. */
 function runner(label) {
-  const r = { pass: 0, fail: 0, async: [] };
-  r.test = (name, fn) => {
-    try {
-      const out = fn();
-      if (out && typeof out.then === 'function') { r.async.push(out.then(() => { r.pass++; }, e => { r.fail++; console.log('FAIL', label, '-', name, '\n   ', (e && e.stack || e).toString().split('\n').slice(0, 4).join('\n    ')); })); return; }
-      r.pass++;
-    } catch (e) { r.fail++; console.log('FAIL', label, '-', name, '\n   ', e.stack.split('\n').slice(0, 4).join('\n    ')); }
-  };
+  const r = { pass: 0, fail: 0, queue: [] };
+  r.test = (name, fn) => { r.queue.push({ name, fn }); };
   r.done = async () => {
-    await Promise.all(r.async);
+    for (const t of r.queue) {
+      try { await t.fn(); r.pass++; } catch (e) {
+        r.fail++;
+        console.log('FAIL', label, '-', t.name, '\n   ', String(e && e.stack || e).split('\n').slice(0, 5).join('\n    '));
+      }
+    }
     console.log(`${label}: ${r.pass} passed, ${r.fail} failed`);
     return r;
   };

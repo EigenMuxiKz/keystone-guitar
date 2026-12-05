@@ -1,18 +1,42 @@
-/* Keystone Piano - microphone note detection (PA.PitchListener).
- * Pipeline: mic -> AudioWorklet (or ScriptProcessor) -> Tracker.process(block)
- *   Tracker: decimate to ~22-24 kHz -> 2048-sample Hann frames every 256 samples (~11 ms)
- *   -> zero-padded FFT -> interpolated spectral peaks above an adaptive floor
- *   -> harmonic matching of all 88 piano notes (inharmonic partial model, detune tolerant)
- *   -> iterative "best note + octave check + harmonic subtraction" (polyphony)
- *   -> per-note energy history: note-on on confirmed rising notes, re-strike and note-off logic.
- * Everything that runs live is the same code exercised by PA.PitchListener.createTracker. */
+/* Keystone Guitar - microphone listening engine (PA.PitchListener).
+ * Pipeline: mic -> AudioWorklet (Blob URL; ScriptProcessor fallback) -> Tracker.process(block)
+ *   Tracker: decimate to 22.05/24 kHz -> 2048-sample Hann frames every 256 samples (~11 ms)
+ *   Notes:  zero-padded FFT -> interpolated spectral peaks above adaptive floors -> harmonic matching of
+ *           MIDI 36..90 (weak/missing guitar bass fundamentals allowed only with a well-populated series)
+ *           -> iterative "best note + octave check + harmonic subtraction" -> per-note energy history:
+ *           note-on (fast when a note is clearly dominant and no lower root is emerging), re-strikes,
+ *           legato, sympathetic-string and harmonic-ghost suppression, note-off.
+ *   Tuner:  McLeod NSDF on the same window, sub-harmonic check, refinement over period multiples (onPitch).
+ *   Chords: per-hop chroma + per-note salience (onFrame), a short-window (~21 ms) spectral-flux strum/pick
+ *           detector, and chordState(): a template check of the expected chord on ~170 ms windows that start
+ *           50 ms after the last strum (scoreChord).
+ * Everything that runs live is the same code exercised by PA.PitchListener.createTracker (test/pitch/). */
 (function () {
   'use strict';
   var root = typeof window !== 'undefined' ? window : globalThis;
   var PA = root.PA = root.PA || {};
 
-  var LO = 36, NN = 55, KMAX = 16, MAXP = 160, HL = 40;
+  var LO = 36, NN = 55, KMAX = 16, MAXP = 160, HL = 40, HS = 32768, FH = 32;
   var LN10_20 = Math.LN10 / 20;
+  // Engine parameters, tuned on the dev split of test/pitch (tests may override via PitchListener._internals.PRM).
+  var PRM = {
+    // note-on confirmation, in hops (~11 ms) of continuous selection: by register (<80 Hz, <160 Hz, above) ...
+    need0: 8, need1: 6, need2: 5,
+    // ... or earlier while the note is the top selection and no octave/12th below is selected or emerging
+    fast0: 4, fast1: 3, fast2: 3, subGuard: 20,
+    // no note-on for an upper partial of a note started by the same attack (still selected within hblockAge hops)
+    hblock: 1, hblockAge: 8, hblockRatio: 99,
+    // re-strikes: "orphan" attack (no new note) re-triggers the dominant sounding note; swells need a pick transient
+    orphOd: 8, orphRise: 1.25, orphRiseP: 1.0, orphFresh: 1, rePick: 20,
+    glide: 30,                 // cents: a pitch still gliding over the confirmation (voice) is not a note yet
+    lateHops: 14, lateRel: 0.3, // later than this after the attack and weaker than this x the attack: sympathetic string
+    newRise: 1.5,              // energy rise enough for a note not heard before the attack that now dominates
+    // strum detector: threshold (abs, x running median), refractory hops, override factor, dB over background, delay (s)
+    sAbs: 1.0, sMed: 2, sRefr: 13, sOver: 3, sNoise: 6, sDelay: 0.015,
+    // chord check: presence (dB below the loudest note; low notes; their 2nd+3rd harmonics), extra notes (dB; own
+    // overtone), share of energy on the chord's series, windows (start after the strum, shift), "low" below MIDI cLow
+    cPres: 30, cPresLo: 36, cPresH: 24, cExtra: 17, cExtraH: 30, cFrac: 0.6, cStart: 0.05, cShift: 0.04, cLow: 55
+  };
 
   function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
   function midi0(f, a4) { return Math.round(69 + 12 * Math.log(f / a4) / Math.LN2); }
@@ -510,6 +534,79 @@
     return acc;
   };
 
+  // ---------------------------------------------------------------- chord evidence
+  // Per-note salience = linear amplitude of the strongest spectral peak within +-50 cents of the note's
+  // fundamental (MIDI LO..LO+NN-1); chroma = summed peak amplitudes per pitch class (60..2200 Hz), max = 1.
+  function peakFeatures(pf, pa, np, a4, sal, chroma) {
+    sal.fill(0); chroma.fill(0);
+    for (var i = 0; i < np; i++) {
+      var f = pf[i]; if (f < 60 || f > 2200) continue;
+      var r = Math.round(69 + 12 * Math.log(f / a4) / Math.LN2), a = pa[i], j = r - LO;
+      if (j >= 0 && j < NN && a > sal[j]) sal[j] = a;
+      chroma[((r % 12) + 12) % 12] += a;
+    }
+    var mx = 0; for (i = 0; i < 12; i++) if (chroma[i] > mx) mx = chroma[i];
+    if (mx > 0) for (i = 0; i < 12; i++) chroma[i] /= mx;
+  }
+  // semitone offsets of harmonics 1..16 and how far (dB below the loudest note) each may reach and still be
+  // explained as an overtone of an expected note
+  var HST = [0, 12, 19, 24, 28, 31, 34, 36, 38, 40, 42, 43, 44, 46, 47, 48];
+  var HDB = [0, 0, 0, 0, 4, 6, 10, 10, 12, 12, 16, 16, 16, 16, 16, 16];
+  function dbf(db) { return Math.exp(db * LN10_20); }
+  // Does a frame (or aggregated chord frame) contain the expected chord? A template check, not transcription.
+  //  present: each expected note has a peak at its fundamental within cPres dB of the loudest note; low notes
+  //           (weak fundamentals, small mics) may instead show their 2nd + 3rd harmonics
+  //  extra:   pitch classes outside the chord with a strong peak (with an overtone of its own) in the range of
+  //           the chord's notes, that no expected note's overtone explains
+  //  score:   present fraction x share of peak energy on the chord's harmonic series x 0.6 per extra pitch class
+  function scoreChord(fi, expected, opts) {
+    opts = opts || {};
+    var sal = fi && fi.sal, exp = [], pcm = 0, i, j, k, e, n = expected ? expected.length : 0, top = 0;
+    var res = { score: 0, ok: false, present: [], missing: [], extra: [], level: 0 };
+    for (i = 0; i < n; i++) {
+      e = expected[i]; if (e == null || !isFinite(e)) continue;
+      e = Math.round(e); pcm |= 1 << (((e % 12) + 12) % 12);
+      if (e >= LO && e < LO + NN && exp.indexOf(e) < 0) { exp.push(e); if (e > top) top = e; }
+    }
+    var M = 0; if (sal) for (j = 0; j < NN; j++) if (sal[j] > M) M = sal[j];
+    res.level = M;
+    var live = M >= dbf(opts.minDb == null ? -75 : opts.minDb);
+    function S(m) { return m >= LO && m < LO + NN ? sal[m - LO] : 0; }
+    var thrLo = M * dbf(-PRM.cPresLo), thrHi = M * dbf(-(opts.presentDb || PRM.cPres)), thrH = M * dbf(-PRM.cPresH), nPres = 0, nJ = 0;
+    for (i = 0; i < n; i++) {
+      e = expected[i];
+      if (e == null || !isFinite(e)) { res.present.push(true); continue; }
+      e = Math.round(e);
+      var p = true;
+      if (e >= LO && e < LO + NN) {
+        nJ++;
+        p = live && (S(e) >= (e < PRM.cLow ? thrLo : thrHi) || (e < PRM.cLow && S(e + 12) >= thrH && S(e + 19) >= thrH));
+        if (p) nPres++;
+      }
+      res.present.push(p); if (!p) res.missing.push(e);
+    }
+    if (!live) return res;
+    var thrX = M * dbf(-(opts.extraDb || PRM.cExtra)), thrS = M * dbf(-PRM.cExtraH), xa = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], tot = 0, expl = 0, xm = [];
+    for (j = 0; j < NN; j++) {
+      var a = sal[j]; if (a <= 0) continue;
+      var m = LO + j, pc = m % 12, ex = false, harm = false;
+      for (k = 0; k < exp.length && !ex; k++) {
+        var h = HST.indexOf(m - exp[k]);
+        if (h >= 0) { harm = true; if (a <= M * dbf(-HDB[h])) ex = true; }
+      }
+      tot += a * a; if (harm) expl += a * a;
+      if (a >= thrX && !ex && !(pcm >> pc & 1) && m <= top + 3 && (S(m + 12) >= thrS || S(m + 19) >= thrS)) {
+        if (a > xa[pc]) xa[pc] = a; xm.push(m);
+      }
+    }
+    for (pc = 0; pc < 12; pc++) if (xa[pc] > 0) res.extra.push(pc);
+    var frac = tot > 0 ? expl / tot : 0;
+    res.explained = Math.round(frac * 1000) / 1000; res.extraNotes = xm;
+    res.score = Math.round((nJ ? nPres / nJ : 1) * frac * Math.pow(0.6, res.extra.length) * 1000) / 1000;
+    res.ok = nJ > 0 && res.missing.length <= (opts.maxMissing || 0) && res.extra.length === 0 && frac >= (opts.minExplained || PRM.cFrac);
+    return res;
+  }
+
   // ---------------------------------------------------------------- streaming tracker
   function Tracker(sampleRate, opts) {
     opts = opts || {};
@@ -525,7 +622,7 @@
     this.Eh = new Float32Array(NN * HL);
     this.active = new Uint8Array(NN); this.silent = new Uint8Array(NN); this.cnt = new Uint16Array(NN);
     this.peakE = new Float32Array(NN); this.prePeak = new Float32Array(NN); this.trough = new Float32Array(NN); this.onF = new Int32Array(NN);
-    this.lastSel = new Int32Array(NN); this.lowCnt = new Uint8Array(NN);
+    this.selOn = new Uint8Array(NN); this.f0First = new Float32Array(NN).fill(1); this.lastSel = new Int32Array(NN); this.lowCnt = new Uint8Array(NN); this.topCnt = new Uint16Array(NN);
     this.inSel = new Uint8Array(NN); this.fire = new Uint8Array(NN); this.selS = new Float32Array(NN);
     this.prevL = new Float32Array(this.an.NH + 2); this.prevL2 = new Float32Array(this.an.NH + 2);
     this.lastOnset = -1000; this.lastFire = -1000; this.odH = new Float32Array(31); this.odS = new Float32Array(31); this.odPrev = 0; this.prevMax = -200; this.prevMax2 = -200; this.maxHold = -200;
@@ -533,12 +630,28 @@
     // tuner stream
     this.mpm = new Mpm(); this.onPitch = opts.onPitch || null; this.pitchEvery = Math.max(1, Math.round(0.032 / this.hopSec));
     this.tunF = 0; this.tunAlt = 0; this.tunGap = 99; this.tunOn = -1; this.tunStable = 0;
-    this.level = 0; this.rmsAcc = 0; this.rmsN = 0; this.top = null;
+    this.level = 0; this.rmsAcc = 0; this.rmsN = 0; this.top = null; this.rms = 0;
+    // chord evidence: decimated audio history, per-hop features, strum onsets
+    this.onFrame = opts.onFrame || null;
+    this.hs = new Float32Array(HS); this.nDec = 0;
+    this.sal = new Float32Array(NN); this.chroma = new Float32Array(12);
+    this.salH = new Float32Array(NN * FH); this.salT = new Int32Array(FH).fill(-1000);
+    this.lastStrum = -1000; this.lastStrumDec = -1e9; this.chordCache = null;
+    // strum onset detector: short-window (~21 ms) log-spectral flux, max-filtered over frequency (SuperFlux-like)
+    this.NS = this.fs > 15000 ? 512 : 256; this.sfft = new FFT(this.NS);
+    this.sre = new Float64Array(this.NS); this.sim = new Float64Array(this.NS); this.swin = new Float32Array(this.NS);
+    for (i = 0; i < this.NS; i++) this.swin[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * (i + 0.5) / this.NS);
+    this.sK = Math.min((this.NS >> 1) - 2, Math.floor(7000 / (this.fs / this.NS)));
+    this.sL = [new Float32Array(this.sK + 2), new Float32Array(this.sK + 2), new Float32Array(this.sK + 2)]; this.sNf = new Float32Array(this.sK + 2).fill(-200);
+    this.sodH = new Float32Array(48); this.sodS = new Float32Array(48); this.sod = 0; this.sodPrev = 0; this.sPeak = 0; this.sInit = 0;
+    this.NL = this.fs > 15000 ? 4096 : 2048; this.anL = null; this.anS = null; this.segBuf = null;
     this.setSensitivity(opts.sensitivity == null ? 0.5 : opts.sensitivity);
   }
   Tracker.prototype.setSensitivity = function (s) {
     s = clamp(+s, 0, 1); this.an.setSensitivity(s);
     this.riseRatio = 4.5 - 2.5 * s; // energy ratio (≈5 dB at default)
+    this.cMinDb = -65 - 20 * s;     // chord check: loudest peak must reach this (dBFS sine amplitude)
+    this.sMin = -38 - 30 * s;       // strum detector: bins quieter than this (short-FFT dB, ≈ -95 dBFS sine at default) are ignored
   };
   Tracker.prototype.setTuning = function (a4) { this.an.setTuning(a4); };
   Tracker.prototype.setPolyphonic = function (b) { this.poly = !!b; };
@@ -555,6 +668,7 @@
       var x = block[i]; this.nIn++;
       if (st > 0) { x = this.dec[0].push(x); if (x !== x) continue; if (st > 1) { x = this.dec[1].push(x); if (x !== x) continue; } }
       this.ring[this.wp] = x; this.wp = (this.wp + 1) % this.N;
+      this.hs[this.nDec & (HS - 1)] = x; this.nDec++;
       this.rmsAcc += x * x; this.rmsN++;
       if (++this.cntH >= this.H) { this.cntH = 0; this.hop(ev); }
     }
@@ -570,7 +684,7 @@
 
   Tracker.prototype.hop = function (ev) {
     var an = this.an, t = ++this.frame, mi, i, v;
-    var rms = Math.sqrt(this.rmsAcc / Math.max(1, this.rmsN)); this.rmsAcc = 0; this.rmsN = 0;
+    var rms = Math.sqrt(this.rmsAcc / Math.max(1, this.rmsN)); this.rmsAcc = 0; this.rmsN = 0; this.rms = rms;
     this.level = clamp((20 * Math.log(rms + 1e-9) / Math.LN10 + 60) / 60, 0, 1);
     if (this.nIn < this.N * (1 << this.stages)) { an.nfInit = false; return; } // window not filled yet
     an.noiseRise = Math.exp((t < 100 ? 20 : 3) * this.hopSec * 0.2302585); // fast settling at start
@@ -588,22 +702,38 @@
     this.prevMax = this.prevMax2; this.prevMax2 = an.maxDb;
     var oh = this.odH; oh[t % oh.length] = od;
     var srt = this.odS; srt.set(oh); srt.sort(); var med = srt[oh.length >> 1];
-    if (od > 1.5 + 2 * med && od >= this.odPrev && t - this.lastOnset > 4) { this.lastOnset = t; this.onsetOd = od; an.onsetL.set(pL); this.prePeak.set(this.peakE); }
+    if (od > 1.5 + 2 * med && od >= this.odPrev && t - this.lastOnset > 4) {
+      this.lastOnset = t; this.onsetOd = od; an.onsetL.set(pL); this.prePeak.set(this.peakE);
+      for (i = 0; i < NN; i++) this.selOn[i] = t - this.lastSel[i] <= 4 ? 1 : 0; // heard as a note just before this attack
+    }
     else if (t - this.lastOnset <= 3 && od > this.onsetOd) this.onsetOd = od;
+    var strum = this.strumOnset(t);
     this.odPrev = od;
+    // per-hop chord evidence
+    peakFeatures(an.pf, an.pa, an.np, an.a4, this.sal, this.chroma);
+    var fh = t % FH; this.salH.set(this.sal, fh * NN); this.salT[fh] = t;
+    if (this.onFrame) {
+      var fr = { t: this.time(), rms: rms, onset: strum, chroma: new Float32Array(this.chroma), sal: new Float32Array(this.sal) };
+      if (strum) fr.onsetT = this.lastStrumDec * (1 << this.stages) / this.sr; // estimated time of the attack
+      try { this.onFrame(fr); } catch (e) { if (root.console) console.error(e); }
+    }
     var tmpL = this.prevL2; this.prevL2 = this.prevL; this.prevL = tmpL; tmpL.set(L);
     if (this.onPitch && t % this.pitchEvery === 0) this.tuner();
     // per-note energy history
     var hp = t % HL, Eh = this.Eh, Eo = an.Eo;
     for (mi = 0; mi < NN; mi++) Eh[mi * HL + hp] = Eo[mi];
     this.inSel.fill(0);
-    for (i = 0; i < an.nSel; i++) { mi = an.sel[i] - LO; if (mi >= 0 && mi < NN) { this.inSel[mi] = 1; this.selS[mi] = an.selS[i]; } }
+    for (i = 0; i < an.nSel; i++) { mi = an.sel[i] - LO; if (mi >= 0 && mi < NN) { this.inSel[mi] = i === 0 ? 2 : 1; this.selS[mi] = an.selS[i]; } }
     var absE = Math.exp(2 * (an.absMin + 6) * LN10_20), best = -1, bestS = 0, nFire = 0;
-    var since = t - this.lastOnset, o0 = this.lastOnset, orph = -1, orphS = 0;
+    var since = t - this.lastOnset, o0 = this.lastOnset, orph = -1, orphS = 0, actMax = 0;
+    for (mi = 0; mi < NN; mi++) if (this.active[mi] && this.peakE[mi] > actMax) actMax = this.peakE[mi];
     for (mi = 0; mi < NN; mi++) {
       var E = Eo[mi], f0 = an.f0[mi], base = mi * HL;
-      if (this.inSel[mi]) { this.cnt[mi]++; this.lastSel[mi] = t; } else this.cnt[mi] = 0;
-      var need = f0 < 80 ? 8 : f0 < 160 ? 6 : 5;
+      if (this.inSel[mi]) { if (++this.cnt[mi] === 1) this.f0First[mi] = an.F0e[mi]; this.lastSel[mi] = t; } else this.cnt[mi] = 0;
+      if (this.inSel[mi] === 2) this.topCnt[mi]++; else this.topCnt[mi] = 0;
+      var need = f0 < 80 ? PRM.need0 : f0 < 160 ? PRM.need1 : PRM.need2;
+      var fastN = f0 < 80 ? PRM.fast0 : f0 < 160 ? PRM.fast1 : PRM.fast2;
+      if (this.topCnt[mi] >= fastN && !this.rootSel(mi) && !(PRM.subGuard && this.subPeak(mi))) need = fastN; // dominant note, steadily on top: confirm early
       // energy just before the latest onset (or 40..220 ms ago when there was none recently)
       var ref = 1e9;
       if (since <= 16) { for (i = Math.max(1, since + 1); i <= since + 8; i++) { v = Eh[base + (t - i + HL) % HL]; if (v < ref) ref = v; } }
@@ -611,17 +741,22 @@
       if (t <= 4) ref = 0;
       var ref2 = 1e9; if (since <= 16) for (i = since + 1; i <= since + 4; i++) { v = Eh[base + (t - i + HL) % HL]; if (v < ref2) ref2 = v; }
       var conf = since < 30 ? Math.min(this.cnt[mi], since) : this.cnt[mi];
-      var rising = conf >= need && (E >= this.riseRatio * ref || this.active[mi]) && E >= absE && E >= (an.K[mi] <= 3 ? 30 : 5) * an.NEo[mi] && (since <= 16 || E >= 30 * ref);
+      // a note that was not heard before the attack and is now the clearly dominant one may rise less (its partials
+      // can coincide with those of the previous note, e.g. A4 -> A2)
+      var rr = PRM.newRise && since <= 16 && !this.selOn[mi] && this.topCnt[mi] >= need ? PRM.newRise : this.riseRatio;
+      var rising = conf >= need && (E >= rr * ref || this.active[mi]) && E >= absE && E >= (an.K[mi] <= 3 ? 30 : 5) * an.NEo[mi] && (since <= 16 || E >= 30 * ref);
       if (this.active[mi]) {
         if (E > this.peakE[mi]) { this.peakE[mi] = E; this.trough[mi] = E; } else if (E < this.trough[mi]) this.trough[mi] = E;
         // re-strike of a sounding note: rose across a new onset after having decayed
-        if (rising && since <= 16 && since + 4 < t - this.onF[mi] && E > (this.onsetOd > 8 ? 2 : 1.5 * this.riseRatio) * ref2 && E > 0.3 * this.prePeak[mi] && ref2 < 0.7 * this.prePeak[mi]) {
+        if (rising && since <= 16 && since + 4 < t - this.onF[mi] && E > (this.onsetOd > 8 ? 2 : 1.5 * this.riseRatio) * ref2 && E > 0.3 * this.prePeak[mi] && ref2 < 0.7 * this.prePeak[mi] &&
+            (!PRM.rePick || Math.abs(this.lastStrum - o0) <= 2 || this.onsetOd > PRM.rePick)) { // swells (tremolo, amp) are not re-plucks
           this.fire[mi] = 2; nFire++; if (this.selS[mi] > bestS) { bestS = this.selS[mi]; best = mi; }
           continue;
         }
         // orphan onset: a clear attack that produced no new note, while this note sounds on -> repeated key
-        if (since === need + 1 && this.onsetOd > 8 && this.lastFire < o0 && this.cnt[mi] >= need && since + 4 < t - this.onF[mi] &&
-            E > 1.25 * Eh[base + (t - since - 1 + HL) % HL] && this.selS[mi] > orphS) { orphS = this.selS[mi]; orph = mi; }
+        var pick = Math.abs(this.lastStrum - o0) <= 2; // the short-window pick detector saw an attack too
+        if (since === need + 1 && (this.onsetOd > PRM.orphOd || pick) && this.lastFire < o0 && this.cnt[mi] >= need && since + 4 < t - this.onF[mi] &&
+            E > (pick ? PRM.orphRiseP : PRM.orphRise) * Eh[base + (t - since - 1 + HL) % HL] && this.selS[mi] > orphS) { orphS = this.selS[mi]; orph = mi; }
         var mxRecent = 0; for (i = 1; i <= 10; i++) { v = Eh[base + (t - i + HL) % HL]; if (v > mxRecent) mxRecent = v; }
         var off = false;
         if (E < absE * 0.25 || E < 2 * an.NEo[mi]) { if (++this.lowCnt[mi] >= 3) off = true; } else this.lowCnt[mi] = 0;
@@ -633,10 +768,17 @@
         continue;
       }
       if (!rising || (since < 30 && o0 <= this.onF[mi])) continue; // one note-on per onset
+      if (PRM.hblock && this.harmOfActive(mi, t)) continue; // upper partial of a note started by the same attack
+      if (since > PRM.lateHops && E < PRM.lateRel * actMax) continue; // late and weak, no attack of its own: sympathetic string
+      if (PRM.glide && Math.abs(1200 * Math.log(an.F0e[mi] / this.f0First[mi]) / Math.LN2) > PRM.glide) { this.f0First[mi] = an.F0e[mi]; continue; } // gliding pitch (voice)
       if (since < this.holdMax && an.rootEvidence(mi)) continue; // wait: may be a partial of a lower note still resolving
       this.fire[mi] = 1; nFire++; if (this.selS[mi] > bestS) { bestS = this.selS[mi]; best = mi; }
     }
-    if (!nFire && orph >= 0 && this.active[orph]) { this.fire[orph] = 2; nFire = 1; best = orph; }
+    if (!nFire && orph >= 0 && this.active[orph]) {
+      // only when everything heard now is already sounding (a new note on another string may still be confirming)
+      var fresh = false; for (i = 0; i < an.nSel; i++) { mi = an.sel[i] - LO; if (mi >= 0 && mi < NN && !this.active[mi]) fresh = true; }
+      if (!fresh || !PRM.orphFresh) { this.fire[orph] = 2; nFire = 1; best = orph; }
+    }
     if (nFire) {
       if (this.poly) {
         for (mi = 0; mi < NN; mi++) if (this.fire[mi]) { if (this.fire[mi] === 2) this.emit(ev, 'off', mi, 0); this.startNote(ev, mi, Eo[mi], t, false); }
@@ -656,6 +798,58 @@
     var top = -1, topS = 0;
     for (i = 0; i < an.nSel; i++) { mi = an.sel[i] - LO; if (mi >= 0 && mi < NN && this.active[mi] && !this.silent[mi] && an.selS[i] > topS) { topS = an.selS[i]; top = mi; } }
     this.top = top >= 0 ? LO + top : null;
+  };
+  // Strum / pick onset for the chord-evidence stream. Returns true on the hop that starts a new strum.
+  Tracker.prototype.strumOnset = function (t) {
+    var NS = this.NS, re = this.sre, im = this.sim, w = this.swin, i, k, n0 = this.nDec - NS, K = this.sK;
+    for (i = 0; i < NS; i++) { re[i] = this.hs[(n0 + i) & (HS - 1)] * w[i]; im[i] = 0; }
+    this.sfft.run(re, im);
+    var Lc = this.sL[t % 3], Lp = this.sL[(t + 1) % 3], nf = this.sNf, mx = -200; // Lp: two hops ago
+    for (k = 1; k <= K + 1; k++) { var v = 4.342944819 * Math.log(re[k] * re[k] + im[k] * im[k] + 1e-20); Lc[k] = v; if (v > mx) mx = v; }
+    var fl = Math.max(mx - 50, this.sMin), sum = 0;
+    for (k = 2; k <= K; k++) {
+      var c = Lc[k]; nf[k] = this.sInit === 0 ? c : nf[k] + (c - nf[k]) * (c < nf[k] ? 0.15 : nf[k] < c - 20 ? 0.002 : 0.02); // per-bin background level (slow, asymmetric)
+      var g = Math.max(fl, nf[k] + PRM.sNoise); if (c <= g) continue;
+      var pv = Lp[k - 1] > Lp[k] ? Lp[k - 1] : Lp[k]; if (Lp[k + 1] > pv) pv = Lp[k + 1]; if (pv < g) pv = g;
+      if (c > pv) sum += c - pv;
+    }
+    var sod = this.sInit < 24 ? 0 : sum / (K - 1); this.sInit++;
+    var h = this.sodH; h[t % h.length] = sod; this.sodS.set(h); this.sodS.sort();
+    var med = this.sodS[h.length >> 1], since = t - this.lastStrum, on = false;
+    var thr = Math.max(PRM.sAbs, PRM.sMed * med);
+    if (sod > thr && this.sodPrev <= thr && (since >= PRM.sRefr || sod > PRM.sOver * this.sPeak) && !this.muted) {
+      on = true; this.lastStrum = t; this.lastStrumDec = this.nDec - Math.round(PRM.sDelay * this.fs); this.chordCache = null; this.sPeak = sod;
+    } else if (since <= 4 && sod > this.sPeak) this.sPeak = sod;
+    this.sodPrev = sod; this.sod = sod;
+    return on;
+  };
+  // a possible "root" (octave, 12th or double octave below) of mi is selected in this frame
+  var HDS = [12, 19, 24];
+  Tracker.prototype.rootSel = function (mi) {
+    for (var j = 0; j < 3; j++) { var r = mi - HDS[j]; if (r >= 0 && this.inSel[r]) return true; }
+    return false;
+  };
+  // a tonal component at f0/2 or f0/3 of note mi that grew since the onset (a lower note still emerging)
+  Tracker.prototype.subPeak = function (mi) {
+    var an = this.an, Lr = an.L, oL = an.onsetL, th = an.maxDb - PRM.subGuard;
+    for (var d = 2; d <= 3; d++) {
+      var fk = an.f0[mi] / d, lo = Math.max(3, Math.floor(fk * 0.97 * an.invBin)), hi = Math.ceil(fk * 1.03 * an.invBin);
+      for (var b = lo; b <= hi; b++) {
+        var lv = Lr[b];
+        if (lv > th && lv >= Lr[b - 1] && lv >= Lr[b + 1] && lv > Lr[b - 2] && lv > Lr[b + 2] && lv > oL[b] + 10) return true;
+      }
+    }
+    return false;
+  };
+  // mi sits on a harmonic of a sounding note that was started by the latest attack (or later) and is still heard
+  Tracker.prototype.harmOfActive = function (mi, t) {
+    for (var j = 0; j < 3; j++) {
+      var r = mi - HDS[j];
+      if (r < 0) break;
+      if (this.active[r] && !this.silent[r] && this.onF[r] >= this.lastOnset - 1 && t - this.lastSel[r] <= PRM.hblockAge &&
+          !(this.inSel[mi] && this.selS[mi] > PRM.hblockRatio * this.selS[r])) return true;
+    }
+    return false;
   };
   // monophonic tuner readout (~30/s): MPM on the analysis window + octave hysteresis + light smoothing
   Tracker.prototype.tuner = function () {
@@ -692,16 +886,77 @@
   };
   Tracker.prototype.reset = function () {
     this.active.fill(0); this.silent.fill(0); this.cnt.fill(0); this.Eh.fill(0); this.an.nfInit = false;
+    this.lastStrum = -1000; this.lastStrumDec = -1e9; this.chordCache = null; this.sInit = 0; this.tunF = 0;
+  };
+  // Chord evidence after the last strum: one long analysis window (~170 ms at 24 kHz) that starts 25 ms after
+  // the strum onset, i.e. within the first ~200 ms after it. Before that window is complete the latest short
+  // window is used (ready: false). No strum within 1.2 s: the latest long window (a ringing chord).
+  Tracker.prototype.chordFrame = function () {
+    var fs = this.fs, NL = this.NL, now = this.nDec, D = Math.round(PRM.cShift * fs), start = this.lastStrumDec + Math.round(PRM.cStart * fs);
+    var ready = true, key, len, two = D > 0;
+    var recent = now - this.lastStrumDec < 1.2 * fs && now - start < HS - 16;
+    if (recent && now - start >= NL + D) { len = NL; key = 'L' + start; }
+    else if (recent) { len = this.N; start = now - len; ready = false; key = 'S' + now; two = false; }
+    else { len = NL; start = now - len - D; key = 'R' + now; }
+    if (start < 0) return null;
+    if (this.chordCache && this.chordCache.key === key) return this.chordCache.fi;
+    var an = len === NL ? (this.anL || (this.anL = new Analyzer(fs, NL, { a4: this.an.a4, sensitivity: this.an.sens })))
+      : (this.anS || (this.anS = new Analyzer(fs, this.N, { a4: this.an.a4, sensitivity: this.an.sens })));
+    if (an.a4 !== this.an.a4) an.setTuning(this.an.a4);
+    if (an.sens !== this.an.sens) an.setSensitivity(this.an.sens);
+    var buf = len === NL ? (this.segBuf || (this.segBuf = new Float32Array(NL))) : (this.segBufS || (this.segBufS = new Float32Array(this.N)));
+    var fi = { t: 0, rms: 0, onset: false, chroma: new Float32Array(12), sal: new Float32Array(NN),
+      ready: ready, strumT: this.lastStrumDec > 0 ? this.lastStrumDec * (1 << this.stages) / this.sr : null };
+    var tmpS = this.tmpSal || (this.tmpSal = new Float32Array(NN)), tmpC = this.tmpChroma || (this.tmpChroma = new Float32Array(12)), e = 0, i, w;
+    // two windows (D apart): a note must show in both (sal = min) - transient noise peaks rarely do
+    for (w = 0; w < (two ? 2 : 1); w++) {
+      var s0 = start + w * D;
+      for (i = 0; i < len; i++) { var v = this.hs[(s0 + i) & (HS - 1)]; buf[i] = v; e += v * v; }
+      an.spectrum(buf, 0); an.peaks();
+      peakFeatures(an.pf, an.pa, an.np, an.a4, w ? tmpS : fi.sal, w ? tmpC : fi.chroma);
+      fi.t = (s0 + len) * (1 << this.stages) / this.sr;
+    }
+    if (two) {
+      for (i = 0; i < NN; i++) if (tmpS[i] < fi.sal[i]) fi.sal[i] = tmpS[i];
+      var mx = 0; for (i = 0; i < 12; i++) { fi.chroma[i] += tmpC[i]; if (fi.chroma[i] > mx) mx = fi.chroma[i]; }
+      if (mx > 0) for (i = 0; i < 12; i++) fi.chroma[i] /= mx;
+    }
+    fi.rms = Math.sqrt(e / (len * (two ? 2 : 1)));
+    this.chordCache = { key: key, fi: fi };
+    return fi;
+  };
+  Tracker.prototype.chordState = function (expected, opts) {
+    var fi = this.chordFrame(), o = { minDb: this.cMinDb };
+    if (opts) for (var k in opts) o[k] = opts[k];
+    var r = scoreChord(fi, expected || [], o);
+    r.ready = !!(fi && fi.ready); r.t = fi ? fi.t : this.time(); r.strumT = fi ? fi.strumT : null;
+    if (this.muted) { r.ok = false; r.muted = true; } // the app's own sound is playing (speaker echo)
+    if (opts && opts.debug) r._fi = fi;
+    return r;
   };
 
   // ---------------------------------------------------------------- public API
-  var AWP = "class KPPitchTap extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(512);this.n=0;}" +
-    "process(i){var c=i[0]&&i[0][0];if(c){for(var k=0;k<c.length;k++){this.b[this.n++]=c[k];if(this.n===512){this.port.postMessage(this.b);this.b=new Float32Array(512);this.n=0;}}}return true;}}" +
-    "registerProcessor('kp-pitch-tap',KPPitchTap);";
+  // new PA.PitchListener({ onNoteOn(midi, vel), onNoteOff(midi), onLevel(level0..1, midiOrNull), onStatus(text),
+  //   onPitch(p)  tuner, ~30/s: { freq, midi, cents, clarity } or null (nothing clear / muted)
+  //   onFrame(f)  every hop (~94/s): { t, rms, onset (strum/pick attack starts here), onsetT (estimated attack time, only
+  //               when onset), chroma: Float32Array(12) (max 1), sal: Float32Array(55) (peak amplitude at MIDI 36+i) } })
+  // Callbacks may be added to or removed from listener.cb at any time; onPitch/onFrame cost nothing while absent.
+  // pl.chordState(expectedMidis, opts) -> scoreChord result for the ~250 ms after the last strum, plus
+  //   ready (false while the strum is younger than ~0.26 s: short-window estimate), t, strumT, muted (setMuted on)
+  // PA.PitchListener.scoreChord(frame, expectedMidis, opts) -> { score 0..1, ok, present[bool per expected], missing[midi],
+  //   extra[pitch class], extraNotes[midi], explained (share of peak energy on the chord's harmonic series), level }
+  //   opts: maxMissing (default 0), presentDb, extraDb, minExplained, minDb (loudest peak, dBFS)
+  // AudioWorklet tap: forwards the mic signal in 512-sample blocks (buffer ownership is transferred, no copy)
+  var AWP = "class KGPitchTap extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(512);this.n=0;}" +
+    "process(i){var c=i[0]&&i[0][0];if(c){for(var k=0;k<c.length;k++){this.b[this.n++]=c[k];if(this.n===512){this.port.postMessage(this.b,[this.b.buffer]);this.b=new Float32Array(512);this.n=0;}}}return true;}}" +
+    "registerProcessor('kg-pitch-tap',KGPitchTap);";
 
   function PitchListener(cb) {
+    var self = this;
     this.cb = cb || {}; this.running = false; this.sens = 0.5; this.poly = true; this.muted = false; this.a4 = 440;
     this.tracker = null; this._lastLevel = 0;
+    this._onPitch = function (p) { if (self.cb.onPitch) self.cb.onPitch(p); };
+    this._onFrame = function (f) { if (self.cb.onFrame) self.cb.onFrame(f); };
   }
   PitchListener.isSupported = function () {
     return !!(root.navigator && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && (root.AudioContext || root.webkitAudioContext));
@@ -726,10 +981,12 @@
     if (!mp.run(frame, 0, frame.length, sampleRate, 60, 1400)) return null;
     return { freq: sampleRate / mp.T, clarity: Math.round(mp.clarity * 1000) / 1000 };
   };
+  PitchListener.scoreChord = scoreChord;
   PitchListener.createTracker = function (sampleRate, opts) {
     var tr = new Tracker(sampleRate, opts);
     return {
       process: function (b) { return tr.process(b); },
+      chordState: function (exp, o) { return tr.chordState(exp, o); },
       setSensitivity: function (s) { tr.setSensitivity(s); }, setPolyphonic: function (b) { tr.setPolyphonic(b); },
       setMuted: function (b) { return tr.setMuted(b); }, setTuning: function (a) { tr.setTuning(a); },
       reset: function () { tr.reset(); },
@@ -740,7 +997,10 @@
   PitchListener.prototype._status = function (s) { try { if (this.cb.onStatus) this.cb.onStatus(s); } catch (e) { /* ignore */ } };
   PitchListener.prototype._feed = function (block) {
     var tr = this.tracker; if (!tr) return;
-    var ev = tr.process(block), cb = this.cb, i;
+    var cb = this.cb, i;
+    // optional streams are computed only while someone listens (callbacks may be set or cleared at any time)
+    tr.onPitch = cb.onPitch ? this._onPitch : null; tr.onFrame = cb.onFrame ? this._onFrame : null;
+    var ev = tr.process(block);
     for (i = 0; i < ev.length; i++) {
       try { if (ev[i].type === 'on') { if (cb.onNoteOn) cb.onNoteOn(ev[i].midi, ev[i].velocity); } else if (cb.onNoteOff) cb.onNoteOff(ev[i].midi); }
       catch (e) { if (root.console) console.error(e); }
@@ -751,7 +1011,7 @@
   PitchListener.prototype.start = function (ctx) {
     var self = this;
     if (this.running) return Promise.resolve();
-    if (root.isSecureContext === false) return Promise.reject(new Error('The microphone only works on a secure page (https:// or localhost). Open the app from a secure address to use your piano.'));
+    if (root.isSecureContext === false) return Promise.reject(new Error('The microphone only works on a secure page (https:// or localhost). Open the app from a secure address to use your guitar.'));
     if (!PitchListener.isSupported()) return Promise.reject(new Error('This browser cannot use the microphone. Try a recent Chrome, Edge, Firefox or Safari.'));
     var AC = root.AudioContext || root.webkitAudioContext;
     this._ownCtx = !ctx;
@@ -777,7 +1037,7 @@
           var url = URL.createObjectURL(new Blob([AWP], { type: 'application/javascript' }));
           return c.audioWorklet.addModule(url).then(function () {
             URL.revokeObjectURL(url);
-            var node = self.node = new AudioWorkletNode(c, 'kp-pitch-tap', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
+            var node = self.node = new AudioWorkletNode(c, 'kg-pitch-tap', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
             node.port.onmessage = function (e) { if (self.running) self._feed(e.data); };
             self.src.connect(node); node.connect(self.sink);
           });
@@ -812,11 +1072,16 @@
   PitchListener.prototype.setSensitivity = function (s) { this.sens = clamp(+s, 0, 1); if (this.tracker) this.tracker.setSensitivity(this.sens); };
   PitchListener.prototype.setPolyphonic = function (b) { this.poly = !!b; if (this.tracker) this.tracker.setPolyphonic(this.poly); };
   PitchListener.prototype.setTuning = function (a4) { this.a4 = clamp(+a4 || 440, 380, 480); if (this.tracker) this.tracker.setTuning(this.a4); };
+  // chord check over the ~250 ms after the last strum (see scoreChord); a neutral "nothing heard" result when off
+  PitchListener.prototype.chordState = function (expected, opts) {
+    if (this.tracker) return this.tracker.chordState(expected, opts);
+    return scoreChord(null, expected || [], opts);
+  };
   PitchListener.prototype.setMuted = function (b) {
     this.muted = !!b;
     if (this.tracker) { var ev = this.tracker.setMuted(this.muted); for (var i = 0; i < ev.length; i++) if (this.cb.onNoteOff) this.cb.onNoteOff(ev[i].midi); }
   };
 
-  PitchListener._internals = { Analyzer: Analyzer, Tracker: Tracker };
+  PitchListener._internals = { Analyzer: Analyzer, Tracker: Tracker, PRM: PRM };
   PA.PitchListener = PitchListener;
 })();

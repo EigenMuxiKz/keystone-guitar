@@ -7,7 +7,14 @@ const DATA = path.join(ROOT, 'test', 'data');
 function loadEngine() {
   if (typeof globalThis.window === 'undefined') globalThis.window = globalThis;
   if (!globalThis.PA || !globalThis.PA.PitchListener) vm.runInThisContext(fs.readFileSync(path.join(ROOT, 'src', 'pitch.js'), 'utf8'), { filename: 'pitch.js' });
-  return globalThis.PA.PitchListener;
+  const PL = globalThis.PA.PitchListener;
+  // parameter overrides for experiments: PRM=need0:6,fast2:3 node ...
+  if (process.env.PRM && !PL._prmApplied) { setPrm(PL, process.env.PRM); PL._prmApplied = true; }
+  return PL;
+}
+function setPrm(PL, str) {
+  const P = PL._internals.PRM;
+  for (const kv of str.split(',').filter(Boolean)) { const [k, v] = kv.split(':'); if (!(k in P)) throw new Error('unknown param ' + k); P[k] = +v; }
 }
 
 // ---- RNG (mulberry32)
@@ -23,6 +30,7 @@ function rng(seed) {
 
 // ---- samples
 let manifest = null;
+function hasData() { return fs.existsSync(path.join(DATA, 'notes', 'manifest.json')); }
 function sets() { if (!manifest) manifest = JSON.parse(fs.readFileSync(path.join(DATA, 'notes', 'manifest.json'), 'utf8')); return manifest; }
 const cache = new Map();
 function loadNote(set, midi, sr) {
@@ -171,5 +179,5 @@ function median(a) { if (!a.length) return NaN; const s = a.slice().sort((p, q) 
 function pct(a, p) { if (!a.length) return NaN; const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; }
 function mean(a) { return a.reduce((s, v) => s + v, 0) / Math.max(1, a.length); }
 
-module.exports = { ROOT, DATA, loadEngine, rng, sets, loadNote, sampleInfo, fft, spectrum, refPitch, biquad, rms, peakAbs, scale, mixInto,
+module.exports = { hasData, setPrm, ROOT, DATA, loadEngine, rng, sets, loadNote, sampleInfo, fft, spectrum, refPitch, biquad, rms, peakAbs, scale, mixInto,
   whiteNoise, pinkNoise, addNoise, activeRms, reverb, convolve, fadeOut, midiToHz, cents, median, pct, mean, lowpass1 };

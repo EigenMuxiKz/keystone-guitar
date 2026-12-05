@@ -26,8 +26,8 @@
  * below on typed arrays.
  *   Portions ported from basic-pitch-ts: Copyright 2022 Spotify AB, Licensed under the Apache License,
  *   Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Changes: typed arrays, an equivalent but faster
- *   "melodia trick" loop, exact window-hop time mapping, tunable thresholds, and defaults re-tuned for guitar
- *   (see config.bp below and test/importer/audio.test.js).
+ *   "melodia trick" loop, exact window-hop time mapping, tunable thresholds, flat onset peaks kept, and defaults
+ *   re-tuned for guitar (config.bp / config.cleanBp below; test/importer/tune-audio.js measures them).
  * Model files (TF.js graph model converted by Spotify; 174.5 kB JSON + 742.4 kB weights), shipped next to
  * index.html: models/basic-pitch/model.json + models/basic-pitch/weights.json (weights base64-encoded). Pages opened
  * from disk (file://) can't fetch relative files, so they fall back to the same model on cdn.jsdelivr.net (MODEL_CDN_URL).
@@ -111,7 +111,7 @@
     return null;
   }
 
-  var GUITAR = { maxFret: 19, maxNotes: 6, chordEps: 0.08 };
+  var GUITAR = { maxFret: 19, maxNotes: 6, chordEps: 0.06 };
 
   /* keep the bass and the top (melody) note, then add the inner notes that bring new pitch classes (chord tones),
      from the top down, then doubled notes, until `max` notes */
@@ -126,6 +126,36 @@
     return keep.sort(function (a, b) { return a.midi - b.midi; });
   }
 
+  /* Octave shift (0, ±12, -24) for a whole piece written for another instrument, judged per onset (melody notes and
+     chords): a top note above the guitar's range costs most (it must be folded, breaking the tune), a top note above
+     the 12th fret of the top string costs half, and a chord (3+ notes) whose top note is above the 7th fret of the
+     top string costs extra, because its shape lands high up the neck. Bass notes below the low string cost little:
+     they are folded up and the importer keeps them as the bass. Shifting has a price too, so music that mostly fits
+     stays where it is. */
+  function bestOctaveShift(notes, lo, hi, easyTop) {
+    if (!notes.length) return 0;
+    var groups = [], sorted = notes.slice().sort(function (a, b) { return a.t - b.t; });
+    sorted.forEach(function (n) {
+      var g = groups[groups.length - 1];
+      if (g && n.t - g.t <= GUITAR.chordEps) g.ms.push(Math.round(n.midi)); else groups.push({ t: n.t, ms: [Math.round(n.midi)] });
+    });
+    var best = 0, bestCost = Infinity;
+    [0, -12, 12, -24].forEach(function (k) {
+      var c = 0;
+      groups.forEach(function (g) {
+        var top = Math.max.apply(null, g.ms) + k;
+        if (top > hi) c += 1;
+        else if (top > easyTop) c += 0.5 + (top - easyTop) * 0.05;
+        if (g.ms.length >= 3 && top > easyTop - 5) c += 0.3 + (Math.min(top, hi) - (easyTop - 5)) * 0.05;
+        if (top < lo) c += 1;
+        g.ms.forEach(function (m) { if (m + k < lo && m + k !== top) c += 0.15; });
+      });
+      c = c / groups.length + Math.abs(k) / 12 * 0.35;
+      if (c < bestCost - 1e-9) { bestCost = c; best = k; }
+    });
+    return best;
+  }
+
   /**
    * Midi-only notes [{midi, t, d, vel}] (t, d in beats) -> playable guitar notes with string/fret.
    * Folds notes into the guitar's range, snaps near-simultaneous onsets (strums, humanised chords) together,
@@ -135,22 +165,29 @@
     opts = opts || {};
     var tun = GU().tuning(opts.tuning), capo = opts.capo || 0, maxFret = opts.maxFret || GUITAR.maxFret;
     var lo = tun[0] + capo, hi = tun[5] + capo + maxFret;
-    var warnings = [], folded = 0, thinned = 0, thinnedNotes = 0;
+    var warnings = [], folded = 0, thinned = 0, thinnedNotes = 0, revoiced = 0;
     var src = [];
+    notes = notes.filter(function (n) { return n.d > 0 && isFinite(n.midi) && isFinite(n.t); });
+    // music written for other instruments (piano right hand, flute, ...) often sits an octave above where a guitar
+    // plays comfortably: move the whole piece by octaves when that keeps far more notes in the guitar's easy range
+    var shift = opts.fitOctave ? bestOctaveShift(notes, lo, hi, tun[5] + capo + 12) : 0;
+    if (shift) warnings.push('The whole piece was moved ' + (shift < 0 ? 'down' : 'up') + ' ' + (Math.abs(shift) === 12 ? 'one octave' : 'two octaves') + ' so it sits in the guitar\'s range (same key, same tune).');
     notes.forEach(function (n) {
-      if (!(n.d > 0) || !isFinite(n.midi) || !isFinite(n.t)) return;
-      var m0 = Math.round(n.midi), m = m0;
+      var m0 = Math.round(n.midi) + shift, m = m0;
       while (m < lo) m += 12;
       while (m > hi) m -= 12;
       if (m !== m0) folded++;
-      src.push({ midi: m, t: Math.max(0, n.t), d: n.d, vel: n.vel == null ? 0.8 : n.vel, at: n.t, accent: !!n.accent });
+      src.push({ midi: m, orig: m0, t: Math.max(0, n.t), d: n.d, vel: n.vel == null ? 0.8 : n.vel, at: n.t, accent: !!n.accent });
     });
     src.sort(function (a, b) { return a.t - b.t || a.midi - b.midi; });
     var eps = opts.chordEps == null ? GUITAR.chordEps : opts.chordEps;
+    // a strum or a humanised chord is a chain of onsets each within eps of the previous one (at most a quarter beat
+    // from first to last, so fast runs stay separate notes)
     var groups = [];
     src.forEach(function (n) {
       var g = groups[groups.length - 1];
-      if (g && n.t - g.t0 <= eps) g.notes.push(n); else groups.push({ t0: n.t, notes: [n] });
+      if (g && n.t - g.last <= eps && n.t - g.t0 <= Math.max(eps, 0.25)) { g.notes.push(n); g.last = n.t; }
+      else groups.push({ t0: n.t, last: n.t, notes: [n] });
     });
     var flat = [];
     groups.forEach(function (g) {
@@ -164,6 +201,16 @@
           if (down >= 2 * up && down > 0) dir = 'D'; else if (up >= 2 * down && up > 0) dir = 'U';
         }
       }
+      // a bass note folded up into the chord must stay the bass: chord notes now below it go up an octave
+      var bass = ns[0];
+      ns.forEach(function (n) { if (n.orig < bass.orig) bass = n; });
+      ns.forEach(function (n) {
+        if (n === bass || n.midi >= bass.midi) return;
+        while (n.midi < bass.midi) n.midi += 12;
+        if (n.midi === bass.midi) n.midi += 12;
+        revoiced++;
+      });
+      ns = ns.filter(function (n) { return n.midi <= hi; });
       var byM = {};
       ns.forEach(function (n) { n.t = g.t0; var p = byM[n.midi]; if (!p || n.d > p.d) byM[n.midi] = n; });
       ns = Object.keys(byM).map(function (k) { return byM[k]; });
@@ -172,7 +219,7 @@
     });
     var assigned = GU().assignFrets(flat, { tuning: tun, capo: capo, maxFret: maxFret });
     var dropped = assigned.dropped || 0;
-    var moved = assigned.filter(function (n) { return n.octaveShifted; }).length;
+    var moved = assigned.filter(function (n) { return n.octaveShifted; }).length + revoiced;
     // one string sounds one note: a new note on a string ends the previous one
     var byS = {};
     assigned.forEach(function (n) { (byS[n.s] = byS[n.s] || []).push(n); });
@@ -189,6 +236,19 @@
       return noteObj(n.t, n.d, n.s, n.f, tun, capo, { vel: n.vel, dir: n.dir || null, accent: n.accent });
     });
     return { notes: out, warnings: warnings, folded: folded, thinned: thinned, dropped: dropped, moved: moved };
+  }
+
+  /* tuning for a guitar part that has pitches but no tab: drop D when the music goes down to a low D (or Eb) */
+  function guitarPartTuning(notes, isGuitar, warnings) {
+    var std = GU().tuning('standard');
+    if (!isGuitar || !notes.length) return std;
+    var low = Infinity;
+    notes.forEach(function (n) { if (n.midi < low) low = n.midi; });
+    if (low === std[0] - 2 || low === std[0] - 1) {
+      warnings.push('Drop D tuning (low E string tuned down to D) was chosen because the music goes down to a low ' + (low === std[0] - 2 ? 'D' : 'E♭') + '.');
+      return GU().tuning('dropD');
+    }
+    return std;
   }
 
   function noteObj(t, d, s, f, tun, capo, x) {
@@ -480,8 +540,11 @@
         notes.push({ midi: n.key, t: t, d: Math.max(e - t, 1 / 64), vel: n.vel / 127 });
       });
     });
-    var tun = GU().tuning(opts.tuning), capo = opts.capo || 0;
-    var g = guitarize(notes, { tuning: tun, capo: capo });
+    var capo = opts.capo || 0;
+    var allGuitar = chosen.every(function (p) { return p.isGuitar; });
+    var tun = opts.tuning ? GU().tuning(opts.tuning) : guitarPartTuning(notes, allGuitar, warnings);
+    // guitar tracks are already at guitar pitch; music for other instruments may be moved by an octave to fit
+    var g = guitarize(notes, { tuning: tun, capo: capo, fitOctave: !allGuitar });
 
     var title = '';
     var first = tracks[0];
@@ -603,6 +666,7 @@
       var mi = kid(sp, 'midi-instrument');
       partInfo[sp.getAttribute('id')] = {
         name: ((kidText(sp, 'part-name') || '') + ' ' + (kidText(sp, 'part-abbreviation') || '') + ' ' + (kidText(kid(sp, 'score-instrument'), 'instrument-name') || '')).trim(),
+        label: (kidText(sp, 'part-name') || kidText(kid(sp, 'score-instrument'), 'instrument-name') || '').replace(/\s+/g, ' ').trim(),
         program: mi ? num(kidText(mi, 'midi-program'), null) : null,   // 1-based in MusicXML
         unpitched: !!(mi && kid(mi, 'midi-unpitched'))
       };
@@ -634,7 +698,7 @@
       var divisions = 1, transpose = 0;
       var mStart = 0, pos = 0, lastStart = 0;
       var openTies = {};
-      var res = { id: part.id, name: info.name, program: info.program, notes: [], harmonies: [], tuning: null, capo: 0, tabNotes: 0, percussion: !!info.unpitched, staffLines: {} };
+      var res = { id: part.id, name: info.name, label: info.label || '', program: info.program, notes: [], harmonies: [], tuning: null, capo: 0, tabNotes: 0, percussion: !!info.unpitched, staffLines: {} };
       var pendingTech = {};   // string -> technique leading into the next note on that string
       part.measures.forEach(function (meas) {
         pos = mStart;
@@ -769,11 +833,15 @@
       chosen = pitched;
       if (pitched.length > 1) warnings.push('No guitar part was found, so all ' + pitched.length + ' parts were merged into one guitar part.');
     } else if (chosen.length < pitched.length) {
-      warnings.push('Using the ' + (tabParts.length ? 'tab' : 'guitar') + ' part' + (chosen.length > 1 ? 's' : '') + ' (' + chosen.map(function (r) { return r.name || r.id; }).join(', ') + ').');
+      warnings.push('Using the ' + (tabParts.length ? 'tab' : 'guitar') + ' part' + (chosen.length > 1 ? 's' : '') + ' (' + chosen.map(function (r) { return r.label || r.name || r.id; }).join(', ') + ').');
     }
     var tun = opts.tuning ? GU().tuning(opts.tuning) : null, capo = 0;
     chosen.forEach(function (r) { if (!tun && r.tuning) tun = r.tuning; if (!capo && r.capo) capo = r.capo; });
-    if (!tun) tun = GU().tuning('standard');
+    if (!tun) {
+      var plain = [];
+      chosen.forEach(function (r) { r.notes.forEach(function (n) { if (n.s == null) plain.push(n); }); });
+      tun = guitarPartTuning(plain, chosen.every(isGtr), warnings);
+    }
     // notation staff + tab staff of the same music: keep one note per (time, pitch), preferring the one with string/fret
     var all = [];
     chosen.forEach(function (r) { all = all.concat(r.notes); });
@@ -787,7 +855,7 @@
     });
     var withTab = merged.filter(function (n) { return n.s >= 1 && n.s <= 6 && n.f >= 0 && n.f <= 24; });
     var notes;
-    if (withTab.length >= merged.length * 0.9) {
+    if (withTab.length >= merged.length * 0.5) {
       // the file's own tab; check it against the written pitches (octave differences are normal: guitar is notated an octave up)
       var matches = function (c) { var k = 0; withTab.forEach(function (n) { if (!n.dead && (((tun[6 - n.s] + c + n.f) - n.midi) % 12 + 12) % 12 === 0) k++; }); return k; };
       if (capo && matches(0) > matches(capo)) {
@@ -800,11 +868,13 @@
       withTab.forEach(function (n) { notes.push(noteObj(n.t, n.d, n.s, n.dead ? 'x' : n.f, tun, capo, n)); });
       var rest = merged.filter(function (n) { return withTab.indexOf(n) < 0; });
       if (rest.length) {
+        // notes without tab numbers (a tab staff that leaves some out): give them strings and frets too
         var g0 = guitarize(rest, { tuning: tun, capo: capo });
         notes = notes.concat(g0.notes.filter(function (x) { return !notes.some(function (y) { return Math.abs(y.t - x.t) < 1e-6 && y.s === x.s; }); }));
+        warnings = warnings.concat(g0.warnings);
       }
     } else {
-      var g = guitarize(merged.map(function (n) { return { midi: n.midi, t: n.t, d: n.d, vel: n.vel, accent: n.accent }; }), { tuning: tun, capo: capo });
+      var g = guitarize(merged.map(function (n) { return { midi: n.midi, t: n.t, d: n.d, vel: n.vel, accent: n.accent }; }), { tuning: tun, capo: capo, fitOctave: !chosen.every(isGtr) });
       notes = g.notes;
       warnings = warnings.concat(g.warnings);
     }
@@ -895,7 +965,7 @@
     return s.replace(/^﻿/, '');
   }
 
-  async function fromMxl(bytes, fileName) {
+  async function fromMxl(bytes, fileName, opts) {
     var zip = openZip(bytes);
     if (!zip.names.length) fail('This .mxl file is damaged or not a compressed MusicXML file.');
     var target = null;
@@ -906,7 +976,7 @@
     }
     if (!target) target = zip.names.filter(function (n) { return /\.(musicxml|xml)$/i.test(n) && !/^META-INF\//i.test(n); })[0];
     if (!target) fail('No MusicXML score found inside this .mxl file.');
-    return fromMusicXML(bytesToText(await zip.read(target)), fileName);
+    return fromMusicXML(bytesToText(await zip.read(target)), fileName, opts);
   }
 
   function sniff(b) {
@@ -916,9 +986,13 @@
     if (s(0, 4) === 'RIFF' && (s(8, 4) === 'WAVE' || s(8, 4) === 'AVI ')) return 'audio';
     if (s(0, 4) === 'PK\u0003\u0004') return 'zip';
     if (s(0, 3) === 'ID3' || s(0, 4) === 'OggS' || s(0, 4) === 'fLaC' || s(4, 4) === 'ftyp' || s(0, 4) === 'FORM' || s(0, 4) === '\u001aEß£') return 'audio';
-    if (b.length > 1 && b[0] === 0xff && (b[1] & 0xe0) === 0xe0) return 'audio'; // MPEG / ADTS frame sync
+    if (b.length > 1 && ((b[0] === 0xff && b[1] === 0xfe) || (b[0] === 0xfe && b[1] === 0xff))) return sniffText(b);   // UTF-16 BOM
+    if (b.length > 2 && b[0] === 0xff && (b[1] & 0xe0) === 0xe0 && (b[2] & 0xf0) !== 0xf0) return 'audio'; // MPEG / ADTS frame sync
     if (s(0, 4) === '%PDF') return 'pdf';
     if (/FICHIER GUITAR PRO|^BCFZ|^BCFS/.test(s(0, 24))) return 'guitarpro';
+    return sniffText(b);
+  }
+  function sniffText(b) {
     var head = bytesToText(b.subarray(0, Math.min(b.length, 4000)));
     if (/<score-(partwise|timewise)/.test(head) || /<!DOCTYPE\s+score-/.test(head)) return 'musicxml';
     if (/^\s*<\?xml/.test(head)) return 'xml';
@@ -944,7 +1018,7 @@
     if (kind === 'midi' || (!kind && (ext === 'mid' || ext === 'midi' || ext === 'kar'))) return fromMidi(buf, name, o);
     if (kind === 'zip') {
       if (ext && ext !== 'mxl' && ext !== 'zip') fail('This looks like a zip archive, not a score. Please choose a .mxl, .musicxml or .mid file.');
-      return fromMxl(b, name);
+      return fromMxl(b, name, o);
     }
     if (kind === 'musicxml' || kind === 'xml' || ext === 'musicxml' || ext === 'xml') return fromMusicXML(bytesToText(b), name, o);
     if (kind === 'audio' || AUDIO_EXT.test(name) || /^(audio|video)\//.test(file.type || '')) return fromAudio(file, o);
@@ -1199,6 +1273,13 @@
       }
       i = j;
     }
+    // string order: normally the top line is the thinnest string; "D ... d" or "E ... e" (capital letter on top,
+    // small letter at the bottom) means the tab was written low string first
+    systems.forEach(function (sys) {
+      var top = sys.lines[0].info.label, bot = sys.lines[sys.lines.length - 1].info.label;
+      var lowFirst = sys.strings === 6 && top && bot && /^[A-G]/.test(top) && /^[a-g]/.test(bot);
+      sys.order = lowFirst ? sys.lines.slice().reverse() : sys.lines.slice();
+    });
     return systems;
   }
   var BASS_WARN = 'This looks like 4-string bass tab: it was placed on the guitar\'s four lowest strings (same frets, one octave higher).';
@@ -1207,7 +1288,7 @@
   /* tuning from the string labels (top line = string 1) */
   function tuningFromLabels(sys) {
     if (sys.strings !== 6) return null;
-    var labels = sys.lines.map(function (l) { return l.info.label; });
+    var labels = sys.order.map(function (l) { return l.info.label; });
     if (labels.some(function (l) { return !l; })) return null;
     var pcs = labels.map(function (l) { return TH().pcOf(l.charAt(0).toUpperCase() + l.slice(1)); });
     if (pcs.some(function (p) { return p == null; })) return null;
@@ -1233,16 +1314,29 @@
   }
   /* columns of the onsets inside one bar -> beats. The bar's content runs from column cs over w columns; tab writers
      usually leave a dash or two after the bar line, so the leading offset that fits the grid best is used. */
-  function fitBar(cols, cs, w, bb, maxLead) {
+  /* Two readings are tried: "proportional" (the bar's width is the bar's length) and "even spacing" (the typical gap
+     between notes, gapCols, is one eighth / sixteenth / quarter note everywhere, which is how most people type tab:
+     they keep the dashes even and don't pad a bar to its exact length). The reading whose onsets sit best on the grid wins. */
+  function fitBar(cols, cs, w, bb, maxLead, gapCols) {
     var best = null;
     var lim = cols.length ? Math.min(cols[0] - cs, maxLead) : 0;
+    var spans = [{ span: null, bonus: 0 }];
+    if (gapCols > 0 && cols.length >= 2) {
+      [0.5, 0.25, 1].forEach(function (unit) {   // beats per typical gap
+        var span = gapCols / unit * bb, slots = w / (gapCols / unit);
+        if (slots > bb * 0.55 && slots < bb * 1.6) spans.push({ span: span, bonus: -0.06, unit: unit });
+      });
+    }
     for (var lead = 0; lead <= lim; lead++) {
-      var span = Math.max(1, w - lead);
-      var xs = cols.map(function (c) { return Math.max(0, (c - cs - lead) / span * bb); });
-      var r = quantBar(xs, bb, lead < lim) || quantBar(xs, bb, false);
-      if (!r) continue;
-      var cost = r.err + (r.grid === 0.25 ? 0.12 : r.grid === 0.125 ? 0.3 : 0) + lead * 0.005;
-      if (!best || cost < best.cost) best = { cost: cost, q: r.q, lead: lead, span: span };
+      spans.forEach(function (sp) {
+        var span = sp.span || Math.max(1, w - lead);
+        var xs = cols.map(function (c) { return Math.max(0, (c - cs - lead) / span * bb); });
+        if (sp.span && xs[xs.length - 1] > bb - Math.min(0.25, sp.unit) + 0.05) return;   // even reading must fit in the bar
+        var r = quantBar(xs, bb, lead < lim) || quantBar(xs, bb, false);
+        if (!r) return;
+        var cost = r.err + (r.grid === 0.25 ? 0.12 : r.grid === 0.125 ? 0.3 : 0) + lead * 0.005 + sp.bonus;
+        if (!best || cost < best.cost) best = { cost: cost, q: r.q, lead: lead, span: span };
+      });
     }
     return best || { q: cols.map(function (c, i) { return i * 0.25; }), lead: 0, span: Math.max(1, w) };
   }
@@ -1273,9 +1367,7 @@
     // scan every system
     var gaps = [];
     systems.forEach(function (sys) {
-      var labelsTop = sys.lines[0].info.label, labelsBot = sys.lines[sys.lines.length - 1].info.label;
-      var order = sys.lines.slice();
-      if (sys.strings === 6 && labelsTop === 'E' && labelsBot === 'e') order.reverse();   // written low string first
+      var order = sys.order;
       sys.scans = order.map(function (l, k) {
         var sc = scanTabBody(l.info.body);
         sc.s = sys.strings === 4 ? k + 3 : k + 1;
@@ -1332,7 +1424,7 @@
       if (barMode) {
         segs.forEach(function (sg, si) {
           var w = sg.b - sg.a - 1, cs = sg.a + 1;
-          var fit = fitBar(sg.evs.map(function (e) { return e.col; }), cs, w, bb, leadMax);
+          var fit = fitBar(sg.evs.map(function (e) { return e.col; }), cs, w, bb, leadMax, medGap);
           sg.map = function (col) { return (col - cs - fit.lead) / fit.span * bb; };
           sg.evs.forEach(function (e, k) { e.t = si * bb + fit.q[k]; sysEvents.push(e); });
           barEnds.push(t0 + (si + 1) * bb);
@@ -1344,7 +1436,7 @@
           return 0;
         };
       } else {
-        var c0 = sys.events.length ? sys.events[0].col - Math.min(sys.events[0].col, leadMax) : 0;
+        var c0 = sys.events.length ? sys.events[0].col : 0;   // no bar lines: the music starts at the first note
         var raw = sys.events.map(function (e) { return (e.col - c0) / medGap * 0.5; });
         var q = [];
         raw.forEach(function (x, k) { var v = Math.round(x * 4) / 4; if (k && v <= q[k - 1]) v = q[k - 1] + 0.25; q.push(v); });
@@ -1433,7 +1525,7 @@
   }
 
   /* chord items of one line -> [{symbol, beats}] following the line's own rhythm hints */
-  function lineChordBeats(items, bb, withLyrics) {
+  function lineChordBeats(items, bb, withLyrics, inline) {
     var hasBars = items.some(function (it) { return it.kind === 'mark' && /\|/.test(it.text); });
     var hasBeats = items.some(function (it) { return it.kind === 'mark' && /^(\/+|\.+)$/.test(it.text); });
     var out = [], repeat = 1, lastBar = null;
@@ -1466,7 +1558,8 @@
       for (var i = 0; i < ch2.length; i++) {
         // two chords squeezed over neighbouring syllables share one bar
         var nx = ch2[i + 1];
-        if (withLyrics && nx && bb % 2 === 0 && nx.col - ch2[i].col <= ch2[i].text.length + 3) {
+        // (inline [G] chords take no room in the lyric: only a syllable or two between them counts as squeezed)
+        if (withLyrics && nx && bb % 2 === 0 && nx.col - ch2[i].col <= (inline ? 3 : ch2[i].text.length + 3)) {
           out.push({ symbol: ch2[i].symbol, beats: bb / 2 }, { symbol: nx.symbol, beats: bb / 2 });
           i++;
         } else out.push({ symbol: ch2[i].symbol, beats: bb });
@@ -1506,6 +1599,7 @@
       var sec = sectionName(s);
       if (sec) { if (sec !== 'Tab') sections.push({ name: sec, at: t }); continue; }
       if (isMetaLine(s) || /^\{[^}]*\}$/.test(s)) continue;
+      if (/^#/.test(s) && i !== firstContentLine(lines)) continue;   // ChordPro comment
       var cl = chordLineInfo(line);
       if (cl) {
         if (cl.label) sections.push({ name: cl.label.replace(/^./, function (c) { return c.toUpperCase(); }), at: t });
@@ -1521,7 +1615,7 @@
       if (inl) {
         inl.items.forEach(function (it) { if (it.simplified) simplified[it.text] = it.symbol; });
         var st = t;
-        addChords(lineChordBeats(inl.items, bb, !!inl.text));
+        addChords(lineChordBeats(inl.items, bb, !!inl.text, true));
         if (inl.text) lyrics.push({ t: st, text: inl.text });
         continue;
       }
@@ -1537,7 +1631,7 @@
     if (keys.length) warnings.push('Some chords were simplified to ones the app knows: ' + keys.slice(0, 8).map(function (k) { return k + ' → ' + simplified[k]; }).join(', ') + (keys.length > 8 ? ', …' : '') + '.');
     if (skippedTab) warnings.push('Tab sections inside this chord sheet were skipped (import them separately as tab).');
     warnings.unshift('Each chord was given one bar unless the sheet showed the rhythm, so the timing is approximate.');
-    var pattern = opts.strum || (bb === 3 ? 'D-DUDU' : timeSig[0] === 6 && timeSig[1] === 8 ? 'D-UD-U' : 'D-DU-UDU');
+    var pattern = opts.strum || (timeSig[0] === 6 && timeSig[1] === 8 ? 'D-UD-U' : bb === 3 ? 'D-DUDU' : 'D-DU-UDU');
     var total = Math.ceil(t / bb - 1e-9) * bb;
     var score = guitarScore({
       title: opts.title || meta.title || titleFromFileName(opts.fileName), composer: meta.composer || '',
@@ -1566,10 +1660,10 @@
     var toks = s.replace(/\|/g, ' ').split(/\s+/).filter(Boolean);
     if (toks.length && toks.filter(function (x) { return GTAB_TOKEN.test(x); }).length >= toks.length * 0.9) return 'gtab';
     var systems = findTabSystems(lines, null);
-    var tabLines = 0, chordish = 0;
-    systems.forEach(function (sy) { tabLines += sy.lines.length; });
+    var chordish = 0;
     lines.forEach(function (l) { if (!tabLineInfo(l) && (chordLineInfo(l) || inlineChords(l))) chordish++; });
-    if (systems.length && tabLines >= chordish) return 'tab';
+    // a tab usually has one chord line per system at most; a song sheet has many chord lines and maybe a riff or two
+    if (systems.length && systems.length * 2 >= chordish) return 'tab';
     if (chordish) return 'chords';
     if (systems.length) return 'tab';
     return null;
@@ -1603,9 +1697,18 @@
     tfjsUrls: null,                 // override list of TF.js script URLs
     loadTimeoutMs: 45000,
     batchWindows: 1,
-    // Basic Pitch note-creation parameters (tuned on piano recordings, see test/importer)
-    bp: { onsetThresh: 0.6, frameThresh: 0.3, minNoteLen: 5, inferOnsets: true, melodia: false, energyTol: 11 },
+    // Basic Pitch note-creation parameters, tuned for guitar (test/importer/tune-audio.js: phrases rendered from
+    // recorded steel, nylon and clean electric guitar notes; note F1 0.84 -> 0.89, precision 0.79 -> 0.95 vs the piano settings):
+    // a higher onset threshold (a pick attack makes the onset head fire on neighbouring pitches) and no inferred
+    // onsets (they split ringing notes)
+    bp: { onsetThresh: 0.65, frameThresh: 0.3, minNoteLen: 5, inferOnsets: false, melodia: false, energyTol: 11 },
+    // transcription clean-up per engine: drop weak companion onsets and re-onsets of strings that keep ringing
+    cleanBp: { reonset: 0.85, weakOnset: 0.15, ghostOnsetRatio: 0.95 },
+    cleanBuiltin: {},
     builtin: {},
+    // pitches a guitar can sound (C2 for drop C .. F#6 just above the 24th fret, with a little margin): transcribed
+    // notes outside it are overtones or noise, not guitar notes
+    range: [35, 90],
     timeOffset: 0                   // seconds added to every transcribed onset (latency calibration)
   };
 
@@ -1881,13 +1984,15 @@
       var mean = s / frames.length; frameThresh = mean + Math.sqrt(Math.max(0, (s2 - s * s / frames.length) / (frames.length - 1)));
     }
     var on = opt.inferOnsets ? inferredOnsets(onsets, frames, nFrames) : onsets;
-    // argRelMax along time (order 1, clipped edges) then threshold
+    // argRelMax along time (order 1, clipped edges) then threshold. A flat peak (two equal frames, common for clean
+    // guitar plucks where the model's onset output saturates) counts once, at its last frame; a strict comparison on
+    // both sides (as in Basic Pitch) would lose the note entirely.
     var starts = [];
     for (var t = 0; t < nFrames; t++) {
       for (var p = 0; p < NP; p++) {
         var v = on[t * NP + p];
         if (v <= onsetThresh) continue;
-        if (t > 0 && !(v > on[(t - 1) * NP + p])) continue;
+        if (t > 0 && !(v >= on[(t - 1) * NP + p])) continue;
         if (t < nFrames - 1 && !(v > on[(t + 1) * NP + p])) continue;
         starts.push(t * NP + p);
       }
@@ -1983,16 +2088,19 @@
     };
   }
 
-  // Built-in analyser parameters (tuned on the synthetic, Salamander and MAESTRO test recordings)
+  // Built-in analyser parameters. Re-tuned for guitar on phrases rendered from recorded guitar notes (steel, nylon,
+  // clean electric; melodies, arpeggios, strums): 12 harmonics (bright electric strings put strong energy in high
+  // partials) and stricter onset / frame thresholds (note F1 0.55 -> 0.62). See test/importer/tune-audio.js.
   var BI = {
-    nfft: 4096, binsPerSemi: 3, maxHz: 9000, harmonics: 8, hExp: 1, maxPoly: 6, fundRatio: 0,
+    nfft: 4096, binsPerSemi: 3, maxHz: 9000, harmonics: 12, hExp: 1, maxPoly: 6, fundRatio: 0,
     relThresh: 0.15, absThresh: 0.02, gamma: 15,
-    onsetThresh: 0.4, frameThresh: 0.3, minNoteLen: 7, inferOnsets: false, energyTol: 8
+    onsetThresh: 0.5, frameThresh: 0.4, minNoteLen: 7, inferOnsets: false, energyTol: 8
   };
 
   async function runBuiltin(audio, progress) {
     var P = Object.assign({}, BI, config.builtin || {});
     var N = P.nfft, hop = BP_HOP, fft = makeFFT(N);
+    var pLo = clamp((config.range ? config.range[0] : LOW) - LOW, 0, NP - 1), pHi = clamp((config.range ? config.range[1] : HIGH) - LOW, pLo, NP - 1);
     var nFrames = Math.max(1, Math.ceil(audio.length / hop));
     var bps = P.binsPerSemi;
     var maxMidi = 69 + 12 * Math.log2(P.maxHz / 440);
@@ -2034,7 +2142,7 @@
       // (linear flux peaks when the attack crosses the window centre; log flux would peak too early)
       if (t >= 2) {
         var prev2 = ring[(t - 2) % 3];
-        for (p = 0; p < NP; p++) {
+        for (p = pLo; p <= pHi; p++) {
           var fl = 0, qb0 = p * bps + 1;
           for (h = 0; h < HF; h++) {
             var q4 = qb0 + hOff[h];
@@ -2052,7 +2160,7 @@
       var first = 0;
       for (var it = 0; it < P.maxPoly; it++) {
         var best = -1, bestV = 0;
-        for (p = 0; p < NP; p++) {
+        for (p = pLo; p <= pHi; p++) {
           var qb = p * bps + 1, acc = 0;
           for (h = 0; h < H; h++) {
             var qq = qb + hOff[h];
@@ -2113,7 +2221,8 @@
   function cleanNotes(notes, opt) {
     opt = opt || {};
     var minDur = opt.minDur == null ? 0.05 : opt.minDur;
-    notes = notes.filter(function (n) { return n.dur >= minDur && n.midi >= LOW && n.midi <= HIGH; });
+    var lo = config.range ? config.range[0] : LOW, hi = config.range ? config.range[1] : HIGH;
+    notes = notes.filter(function (n) { return n.dur >= minDur && n.midi >= lo && n.midi <= hi; });
     if (!notes.length) return notes;
     var amps = notes.map(function (n) { return n.amp; }).sort(function (a, b) { return a - b; });
     var ref = amps[Math.floor(amps.length * 0.9)];
@@ -2134,14 +2243,29 @@
       }
       notes = notes.filter(function (n) { return !n.ghost; });
     }
-    // merge fragments: same pitch, touching, second one has no real onset (melodia leftovers)
+    // weak companions: a note whose onset is much weaker than the strongest onset struck with it, and which is
+    // also clearly quieter, is usually the pick attack of the other notes leaking into a pitch (or a sympathetic
+    // string), not a played note
+    if (opt.weakOnset) {
+      var gi = 0;
+      while (gi < notes.length) {
+        var gj = gi, mo = 0, ma = 0;
+        while (gj < notes.length && notes[gj].start - notes[gi].start < 0.05) { mo = Math.max(mo, notes[gj].onsetValue || 0); ma = Math.max(ma, notes[gj].amp); gj++; }
+        for (var q = gi; q < gj; q++) if ((notes[q].onsetValue || 0) < mo - opt.weakOnset && notes[q].amp < (opt.weakAmp || 0.7) * ma) notes[q].weak = true;
+        gi = gj;
+      }
+      notes = notes.filter(function (n) { return !n.weak; });
+    }
+    // merge fragments: same pitch, touching, second one has no real onset (melodia leftovers), or (opt.reonset) its
+    // onset is clearly weaker than the first one's: a string that keeps ringing while other strings are plucked
     var byPitch = {};
     notes.forEach(function (n) { (byPitch[n.midi] = byPitch[n.midi] || []).push(n); });
     var out = [];
     Object.keys(byPitch).forEach(function (k) {
       var list = byPitch[k], cur = null;
       list.forEach(function (n) {
-        if (cur && n.start - (cur.start + cur.dur) < (opt.mergeGap || 0.04) && (n.melodia || n.start - cur.start < 0.07)) {
+        if (cur && n.start - (cur.start + cur.dur) < (opt.mergeGap || 0.04) && (n.melodia || n.start - cur.start < 0.07 ||
+            (opt.reonset && n.onsetValue < cur.onsetValue * opt.reonset))) {
           cur.dur = Math.max(cur.dur, n.start + n.dur - cur.start);
           cur.amp = Math.max(cur.amp, n.amp);
           return;
@@ -2160,10 +2284,18 @@
     bo = Object.assign({ alpha: 20, prior: 110, width: 0.9, steadyCv: 0.06, sub: 0 }, config.beat || {}, bo || {});
     var FPS = 100, len = Math.ceil((duration + 2) * FPS);
     var env = new Float32Array(len);
-    notes.forEach(function (n) {
-      var i = Math.round(n.start * FPS);
-      if (i >= 0 && i < len) env[i] += Math.sqrt(Math.max(0.05, n.amp)) * (n.midi < 55 ? 1.3 : 1);
-    });
+    // onsets within 50 ms are one event (a strummed chord is one beat event, not six): an event weighs its loudest
+    // note plus a little per extra note, so chord hits don't drown out the melody notes between them
+    var byStart = notes.slice().sort(function (a, b) { return a.start - b.start; }), ci = 0;
+    while (ci < byStart.length) {
+      var c0 = byStart[ci], w = 0, cnt = 0;
+      for (var cj = ci; cj < byStart.length && byStart[cj].start - c0.start < 0.05; cj++) {
+        w = Math.max(w, Math.sqrt(Math.max(0.05, byStart[cj].amp)) * (byStart[cj].midi < 55 ? 1.3 : 1)); cnt++;
+      }
+      var at = Math.round(c0.start * FPS);
+      if (at >= 0 && at < len) env[at] += w * (1 + 0.15 * (cnt - 1));
+      ci = cj;
+    }
     // smooth
     var sm = new Float32Array(len), ker = [];
     for (var k = -4; k <= 4; k++) ker.push(Math.exp(-0.5 * k * k / 2.25));
@@ -2344,6 +2476,9 @@
       });
       var phase = acc.indexOf(Math.max.apply(null, acc));
       var firstU = Infinity; raw.forEach(function (n) { firstU = Math.min(firstU, toBeat(n.start)); });
+      // no clearly accented beat (even strumming, a melody without bass): the music starts on a downbeat
+      var firstPhase = ((Math.round(firstU) % 4) + 4) % 4;
+      if (acc[phase] < 1.25 * acc[firstPhase]) phase = firstPhase;
       var shift = phase + 4 * Math.floor((Math.round(firstU * div4) / div4 - phase) / 4);
       // per-beat grid choice: sixteenths or triplets
       var perBeat = {}, half = 1 / (2 * div4);
@@ -2393,7 +2528,9 @@
       dedup.push(n);
     });
     notes = dedup;
-    var tun = GU().tuning(info.tuning), capo = info.capo || 0;
+    var capo = info.capo || 0;
+    var tun = info.tuning ? GU().tuning(info.tuning) : guitarPartTuning(notes, true, warnings);
+    // (no octave moves for recordings: the notes must stay the pitches heard in the recording)
     var g = guitarize(notes, { tuning: tun, capo: capo, chordEps: useBeats ? 0.01 : 0.035 });
     var meta = {
       title: info.title, composer: '', bpm: bpm, timeSig: [4, 4], tuning: tun, capo: capo,
@@ -2407,7 +2544,51 @@
     };
     var end = 0; g.notes.forEach(function (n) { end = Math.max(end, n.t + n.d); });
     meta.totalBeats = useBeats ? Math.ceil(end / 4 - 1e-9) * 4 : Math.ceil(end);
-    return guitarScore(meta, g.notes);
+    var lane = useBeats ? audioChords(notes, meta.totalBeats, meta.key) : [];
+    return guitarScore(meta, g.notes, { chords: lane });
+  }
+
+  /* Chord names for a transcribed recording that is mostly chords (strummed or picked): each half bar (2 beats) gets
+     the major / minor / 7 / m7 chord whose tones carry most of the sounding notes (weighted by length and loudness,
+     the bass note counting extra). Returns [] for melodies and when too few windows look like a clear chord. */
+  var AUDIO_CHORD_Q = [['', [0, 4, 7]], ['m', [0, 3, 7]], ['7', [0, 4, 7, 10]], ['m7', [0, 3, 7, 10]]];
+  function audioChords(notes, total, key) {
+    var win = 2, out = [], clear = 0, nWin = Math.ceil(total / win - 1e-9);
+    var flats = !!key && /^(F|Bb|Eb|Ab|Db|Gb|Cb) major|^(D|G|C|F|Bb|Eb|Ab) minor/.test(key);
+    for (var w = 0; w < nWin; w++) {
+      var a = w * win, b = a + win, ch = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], pcsOn = {}, low = null, tot = 0;
+      notes.forEach(function (n) {
+        var ov = Math.min(b, n.t + n.d) - Math.max(a, n.t);
+        if (ov <= 0) return;
+        var wgt = ov * (n.vel || 0.8);
+        ch[n.midi % 12] += wgt; tot += wgt; pcsOn[n.midi % 12] = 1;
+        if (n.t < b - 0.25 && (!low || n.midi < low.midi)) low = n;
+      });
+      if (low) { ch[low.midi % 12] += tot * 0.15; tot *= 1.15; }
+      var best = null;
+      if (Object.keys(pcsOn).length >= 3) {
+        for (var r = 0; r < 12; r++) {
+          AUDIO_CHORD_Q.forEach(function (q, qi) {
+            var inT = 0, ok = true;
+            q[1].forEach(function (iv) { var v = ch[(r + iv) % 12]; inT += v; if (iv !== 7 && v < tot * 0.04) ok = false; });
+            if (!ok) return;
+            var sc = inT / tot - (q[1].length - 3) * 0.06 + (low && low.midi % 12 === r ? 0.05 : 0) - qi * 0.001;
+            if (!best || sc > best.sc) best = { sc: sc, sym: TH().pcName(r, flats) + q[0] };
+          });
+        }
+      }
+      var sym = best && best.sc >= 0.8 ? best.sym : null;
+      if (sym) clear++;
+      var prev = out[out.length - 1];
+      if (prev && prev.symbol === sym) prev.d += win; else out.push({ t: a, d: win, symbol: sym, voicing: null });
+    }
+    if (!nWin || clear < nWin * 0.6) return [];
+    // hold the previous chord through an unclear half bar
+    for (var i = 1; i < out.length; i++) if (!out[i].symbol && out[i - 1].symbol) out[i].symbol = out[i - 1].symbol;
+    var merged = [];
+    out.forEach(function (c) { var p = merged[merged.length - 1]; if (p && p.symbol === c.symbol) p.d += c.d; else merged.push(c); });
+    merged.forEach(function (c) { c.d = Math.min(c.d, total - c.t); });
+    return merged.filter(function (c) { return c.d > 0; });
   }
 
   /* --------------------------------------------------------------- fromAudio */
@@ -2470,7 +2651,7 @@
     var rawNotes = framesToTimedNotes(frameNotes, used === 'builtin');
     var off = opts.timeOffset != null ? opts.timeOffset : config.timeOffset;
     if (off) rawNotes.forEach(function (n) { n.start = Math.max(0, n.start + off); });
-    var cleaned = cleanNotes(rawNotes, opts.clean || config.clean);
+    var cleaned = cleanNotes(rawNotes, Object.assign({}, used === 'builtin' ? config.cleanBuiltin : config.cleanBp, opts.clean || {}));
     out.engine = used;
     return { notes: cleaned, unfiltered: rawNotes, engine: used, duration: duration, warnings: warnings, progress: progress, activations: opts.keepActivations ? out : null };
   }

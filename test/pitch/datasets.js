@@ -45,7 +45,13 @@ function note(src, midi, sr, r, o) {
   const len = Math.min(x.length, Math.floor((o.dur || 2.5) * sr));
   return x.subarray(0, len);
 }
-function sources(split) { const sp = SPLITS[split]; return sp.sets.map(s => ({ set: s, name: s })).concat(sp.synth.map(b => ({ synth: b, name: 'synth' + b }))); }
+let srcFilter = null; // optional subset (smoke test); also skips sample sets that are not downloaded
+function setSourceFilter(f) { srcFilter = f; }
+function sources(split) {
+  const sp = SPLITS[split], have = L.hasData();
+  return sp.sets.filter(() => have).map(s => ({ set: s, name: s })).concat(sp.synth.map(b => ({ synth: b, name: 'synth' + b })))
+    .filter(s => !srcFilter || srcFilter(s));
+}
 function hasNote(src, midi) { if (src.synth) return true; const av = available(src.set); return av.some(m => Math.abs(m - midi) <= (src.set.startsWith('tonejs') ? 2 : 0)); }
 
 // ---- recording conditions
@@ -178,6 +184,10 @@ const SHAPES = { // low E .. high E, -1 = not played
   'F#m': [2, 4, 4, 2, 2, 2], Bb: [-1, 1, 3, 3, 3, 1], Cm: [-1, 3, 5, 5, 4, 3], Gm: [3, 5, 5, 3, 3, 3], 'G5': [3, 5, 5, -1, -1, -1], 'E5': [0, 2, 2, -1, -1, -1],
   'Cbarre': [-1, 3, 5, 5, 5, 3], 'Abarre': [5, 7, 7, 6, 5, 5], 'Dm7': [-1, -1, 0, 2, 1, 1], 'Bm7': [-1, 2, 0, 2, 0, 2], 'G/B': [-1, 2, 0, 0, 0, 3]
 };
+// near-miss groups: 'core' = the pairs every lesson relies on (G/Em, Am/C, D/Dm, A/Am, E/Em, both ways),
+// 'inversion' = same chord without its bass note (G/B for G: not a mistake a teacher would flag), 'other'
+const CORE = ['G|Em', 'Am|C', 'D|Dm', 'A|Am', 'E|Em'];
+function nearGroup(a, b) { return CORE.includes(a + '|' + b) || CORE.includes(b + '|' + a) ? 'core' : b === 'G/B' ? 'inversion' : 'other'; }
 function chordMidis(name) { return SHAPES[name].map((f, s) => f < 0 ? null : STD[s] + f); }
 // near misses: [expected, played]
 const NEAR = [['G', 'Em'], ['Em', 'G'], ['C', 'Am'], ['Am', 'C'], ['D', 'Dm'], ['Dm', 'D'], ['A', 'Am'], ['Am', 'A'], ['E', 'Em'], ['Em', 'E'],
@@ -204,11 +214,12 @@ function renderStrum(x, sr, src, mids, t0, r, o) {
   return placed;
 }
 // chord trials: each trial = one strum in its own track (with a little ringing context before)
-function chordTrials(split, cond, kind) {
+function chordTrials(split, cond, kind, only) { // only(expName, playedName) -> bool: optional subset (same seeds)
   const out = [], base = SPLITS[split].seed + 130000 + (kind === 'near' ? 7 : kind === 'weak' ? 13 : kind === 'mute' ? 19 : 0);
   const srcs = sources(split);
   const list = kind === 'near' ? NEAR : CORRECT.map(c => [c, c]);
   list.forEach((pair, ci) => {
+    if (only && !only(pair[0], pair[1])) return;
     srcs.forEach((src, si) => {
       const r = L.rng(base + 101 * ci + 7 * si + 1000 * CONDS.indexOf(cond)), sr = srFor(cond, r);
       const exp = chordMidis(pair[0]), played = chordMidis(pair[1]).slice();
@@ -282,5 +293,5 @@ function negatives(split) {
   return out;
 }
 
-module.exports = { SPLITS, CONDS, STD, SHAPES, NEAR, CORRECT, chordMidis, sources, note, hasNote, applyCond, resample, renderStrum,
+module.exports = { setSourceFilter, nearGroup, SPLITS, CONDS, STD, SHAPES, NEAR, CORRECT, chordMidis, sources, note, hasNote, applyCond, resample, renderStrum,
   singleNotes, melodies, legato, chordTrials, strums, negatives, available };
