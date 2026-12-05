@@ -1,4 +1,4 @@
-/* Keystone Piano — UI helpers, shell, router, input panel, app download */
+/* Keystone Guitar — UI helpers, shell, router, input panel, app download */
 (function () {
   'use strict';
   var PA = (window.PA = window.PA || {});
@@ -29,6 +29,10 @@
     chords: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v10M13 4v10M18 4v10M8 14v6M13 14v6"/>',
     tools: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>',
     play: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M7 6v7M12 6v7M17 6v7"/>',
+    tuner: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-6"/><circle cx="12" cy="17" r="1.6" fill="currentColor"/>',
+    guitar: '<path d="M14.5 9.5 20 4M18 2l4 4M10.8 8.6a4 4 0 0 0-5.3.6l-.3.4a3 3 0 0 1-1.9.9 3.3 3.3 0 0 0-1.1 5.3l4.5 4.5a3.3 3.3 0 0 0 5.3-1.1 3 3 0 0 1 .9-1.9l.4-.3a4 4 0 0 0 .6-5.3"/><circle cx="9.5" cy="14.5" r="1.5"/>',
+    fret: '<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 9h18M3 12h18M3 15h18M9 5v14M15 5v14"/>',
+    ear: '<path d="M6 9a6 6 0 1 1 12 0c0 3-2 4-3 5.5S13 18 12 20a2.5 2.5 0 0 1-4-1"/><path d="M9.5 9.5a2.5 2.5 0 0 1 5 0c0 1.5-1.5 2-1.5 3.5"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
     close: '<path d="M6 6l12 12M18 6 6 18"/>',
     back: '<path d="M15 18l-6-6 6-6"/>',
@@ -87,7 +91,7 @@
       if (!r.ok) throw new Error('no file');
       return r.text();
     }).then(function (t) {
-      if (t.indexOf('Keystone Piano') < 0) throw new Error('wrong file');
+      if (t.indexOf('Keystone Guitar') < 0) throw new Error('wrong file');
       return t;
     }).catch(function () {
       return ui.pristineSource || ('<!DOCTYPE html>\n' + document.documentElement.outerHTML);
@@ -107,9 +111,9 @@
     return ui.canDownload().then(function (ok) {
       if (!ok) { ui.toast('Downloading is not available here.'); return false; }
       return getOwnSource().then(function (src) {
-        return dlCap.save({ filename: 'keystone-piano.html', data: src });
+        return dlCap.save({ filename: 'keystone-guitar.html', data: src });
       }).then(function () {
-        ui.toast('Saved. Open keystone-piano.html in Chrome or Edge to use your microphone and MIDI keyboard.', 6000);
+        ui.toast('Saved. Open keystone-guitar.html in Chrome, Edge or Safari to use your microphone.', 6000);
         return true;
       }).catch(function (e) {
         ui.toast('The download was cancelled or blocked.');
@@ -118,7 +122,7 @@
     });
   };
   ui.downloadHelpHTML = function () {
-    return '<div class="callout warn"><p><b>Why the download?</b> This page runs inside a protected frame that blocks the microphone and MIDI. ' +
+    return '<div class="callout warn"><p><b>Why the download?</b> This page runs inside a protected frame that blocks the microphone. ' +
       'The downloaded file is the same app. Open it in Chrome or Edge (double-click it, or drag it into a browser window) and allow the microphone when asked. Your progress there is stored separately.</p>' +
       '<div class="row"><button class="btn primary" data-dl>' + ui.icon('download') + 'Download the app</button></div></div>';
   };
@@ -129,7 +133,7 @@
           b.disabled = true;
           b.title = 'Downloads are not available in this view';
           var p = document.createElement('p'); p.className = 'small muted';
-          p.textContent = 'Downloads are not offered in this view. Ask Claude for the keystone-piano.html file, or open this page on claude.ai in a browser.';
+          p.textContent = 'Downloads are not offered in this view. Ask Claude for the keystone-guitar.html file, or open this page on claude.ai in a browser.';
           b.parentNode.appendChild(p);
         }
       });
@@ -139,20 +143,19 @@
 
   /* ---------- input panel ---------- */
   ui.openInputPanel = function () {
-    var st = PA.input.state;
     var m = ui.modal(
-      '<h2>How are you playing?</h2>' +
-      '<p class="muted">Pick how the app hears you. You can use more than one at once.</p>' +
+      '<h2>Let the app hear your guitar</h2>' +
+      '<p class="muted">Keystone listens through your microphone to check every note and chord you play. Nothing is recorded or sent anywhere.</p>' +
       '<div class="grid" style="margin:14px 0">' +
       '<div class="card"><div class="row" style="justify-content:space-between"><b>' + ui.icon('mic') + ' Microphone</b><span id="ipMicState" class="pill"></span></div>' +
-      '<p class="small muted" style="margin-top:6px">Place your phone or laptop near your piano or keyboard. Works with acoustic and digital pianos. Single notes are most reliable; chords are detected too.</p>' +
+      '<p class="small muted" style="margin-top:6px">Sit about an arm\'s length from your phone, tablet or laptop, in a quiet room. Acoustic and electric guitars (through an amp) both work. Tune up first in the Tuner.</p>' +
       '<div class="row"><button class="btn primary" id="ipMic">Turn on microphone</button><div class="meter" style="width:120px"><i id="ipMeter"></i></div><span id="ipPitch" class="small"></span></div>' +
       '<p class="small" id="ipMicMsg"></p></div>' +
-      '<div class="card"><div class="row" style="justify-content:space-between"><b>' + ui.icon('midi') + ' MIDI keyboard (USB or Bluetooth)</b><span id="ipMidiState" class="pill"></span></div>' +
-      '<p class="small muted" style="margin-top:6px">Most accurate. Connect your keyboard with a USB cable. Works in Chrome and Edge.</p>' +
-      '<div class="row"><button class="btn" id="ipMidi">Connect MIDI</button></div><p class="small" id="ipMidiMsg"></p></div>' +
-      '<div class="card"><b>' + ui.icon('keys') + ' Computer keyboard and screen</b>' +
-      '<p class="small muted" style="margin:6px 0 0">Always on. Tap the on-screen keys, or use <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> for one octave from C. <kbd>Z</kbd> and <kbd>X</kbd> move the octave.</p></div>' +
+      '<div class="card"><b>' + ui.icon('fret') + ' Touch screen</b>' +
+      '<p class="small muted" style="margin:6px 0 0">Always on. Tap the on-screen fretboard to hear and answer. Without the microphone, you can still follow every lesson and mark exercises yourself.</p></div>' +
+      '<details class="card"><summary><b>' + ui.icon('midi') + ' MIDI guitar or controller</b> <span id="ipMidiState" class="pill"></span></summary>' +
+      '<p class="small muted" style="margin-top:6px">For MIDI guitar pickups and controllers. Works in Chrome and Edge.</p>' +
+      '<div class="row"><button class="btn" id="ipMidi">Connect MIDI</button></div><p class="small" id="ipMidiMsg"></p></details>' +
       '</div><div id="ipDl"></div><div class="row" style="justify-content:flex-end"><button class="btn" data-close>Done</button></div>'
     );
     var el = m.el;
@@ -164,7 +167,7 @@
       ui.$('#ipMidiState', el).textContent = { off: 'Off', asking: 'Waiting…', on: 'Connected', none: 'No device', denied: 'Blocked', unsupported: 'Not available' }[s.midi.status] || s.midi.status;
       ui.$('#ipMidi', el).textContent = s.midi.status === 'on' || s.midi.status === 'none' ? 'Disconnect MIDI' : 'Connect MIDI';
       ui.$('#ipMidiMsg', el).textContent = s.midi.message || '';
-      var blocked = (s.mic.status === 'denied' || s.mic.status === 'unsupported' || s.midi.status === 'denied') && PA.input.inFrame();
+      var blocked = (s.mic.status === 'denied' || s.mic.status === 'unsupported') && PA.input.inFrame();
       var dl = ui.$('#ipDl', el);
       if (blocked && !dl.innerHTML) { dl.innerHTML = ui.downloadHelpHTML(); ui.bindDownload(dl); }
     }
@@ -180,17 +183,22 @@
       var mt = ui.$('#ipMeter', el); if (mt) mt.style.width = Math.min(100, rms * 300) + '%';
       var pp = ui.$('#ipPitch', el); if (pp) pp.textContent = mm ? 'Hearing ' + PA.theory.midiToName(mm) : '';
     });
-    var origClose = m.close;
     paint();
     var obs = new MutationObserver(function () { if (!document.body.contains(el)) { off1(); off2(); obs.disconnect(); } });
     obs.observe(document.body, { childList: true });
+  };
+  /* ask for the mic once, from a button press, if it is off */
+  ui.ensureMic = function () {
+    var st = PA.input.state.mic.status;
+    if (st === 'on') return Promise.resolve(true);
+    return PA.input.startMic().then(function (ok) { if (!ok) ui.openInputPanel(); return ok; });
   };
 
   function inputChipHTML() {
     var s = PA.input.state;
     var live = s.mic.status === 'on' || s.midi.status === 'on';
-    var label = s.mic.status === 'on' ? 'Mic on' : s.midi.status === 'on' ? 'MIDI on' : 'Connect piano';
-    var ic = s.mic.status === 'on' ? 'mic' : s.midi.status === 'on' ? 'midi' : 'keys';
+    var label = s.mic.status === 'on' ? 'Listening' : s.midi.status === 'on' ? 'MIDI on' : 'Turn on mic';
+    var ic = s.mic.status === 'on' ? 'mic' : s.midi.status === 'on' ? 'midi' : 'mic';
     return '<button class="inchip' + (live ? ' live' : '') + '" id="inchip" aria-label="Input: ' + label + '">' + ui.icon(ic, 18) + '<span class="dot"></span><span>' + label + '</span>' +
       (s.mic.status === 'on' ? '<span class="meter"><i id="chipMeter"></i></span>' : '') + '</button>';
   }
@@ -198,8 +206,8 @@
   /* ---------- shell + router ---------- */
   var NAV = [
     { id: 'home', label: 'Learn', icon: 'learn' }, { id: 'songs', label: 'Songs', icon: 'songs' },
-    { id: 'chords', label: 'Chords', icon: 'chords' }, { id: 'tools', label: 'Tools', icon: 'tools' },
-    { id: 'play', label: 'Free play', short: 'Play', icon: 'play' }, { id: 'settings', label: 'Settings', short: 'Settings', icon: 'settings' }
+    { id: 'chords', label: 'Chords', icon: 'chords' }, { id: 'tuner', label: 'Tuner', icon: 'tuner' },
+    { id: 'tools', label: 'Practice tools', short: 'Tools', icon: 'tools' }, { id: 'settings', label: 'Settings', short: 'Settings', icon: 'settings' }
   ];
   var current = null, currentName = null;
   ui.state = {};  // transient app state (lesson id, song id ...)
@@ -208,15 +216,17 @@
     var nav = NAV.map(function (n) { return '<a href="#' + n.id + '" data-nav="' + n.id + '">' + ui.icon(n.icon) + '<span>' + n.label + '</span></a>'; }).join('');
     var tab = NAV.map(function (n) { return '<a href="#' + n.id + '" data-nav="' + n.id + '">' + ui.icon(n.icon) + '<span>' + (n.short || n.label) + '</span></a>'; }).join('');
     return '<div class="app">' +
-      '<aside class="rail"><div class="brand">' + logo() + '<span>Keystone<br>Piano</span></div><nav class="nav">' + nav + '</nav><div class="spacer"></div>' +
+      '<aside class="rail"><div class="brand">' + logo() + '<span>Keystone<br>Guitar</span></div><nav class="nav">' + nav + '</nav><div class="spacer"></div>' +
       '<div class="railnote">Free forever. Your progress stays on this device.</div></aside>' +
       '<div class="main" id="main"><header class="top" id="top"></header><div id="view"></div></div>' +
       '<nav class="tabbar">' + tab + '</nav></div>';
   }
   function logo() {
-    return '<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="8" fill="#d7263d"/><rect x="5" y="9" width="24" height="18" rx="2" fill="#fffdf8"/>' +
-      '<rect x="10.5" y="9" width="4" height="10" rx="1" fill="#16141a"/><rect x="19.5" y="9" width="4" height="10" rx="1" fill="#16141a"/><path d="M13 27v-6M21 27v-6M17 27v-8" stroke="#d6cfc2" stroke-width="1"/></svg>';
+    return '<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#e2701c"/>' +
+      '<path d="M7 27 17 17" stroke="#2a1d17" stroke-width="4.5" stroke-linecap="round"/><circle cx="11.5" cy="22.5" r="6.2" fill="#fff6ea"/><circle cx="11.5" cy="22.5" r="2" fill="#2a1d17"/>' +
+      '<path d="M16 18 25.5 8.5" stroke="#fff6ea" stroke-width="2.6" stroke-linecap="round"/><rect x="23" y="4" width="7" height="7" rx="2" transform="rotate(45 26.5 7.5)" fill="#fff6ea"/></svg>';
   }
+  ui.logo = logo;
   ui.setTop = function (html) {
     var top = document.getElementById('top');
     top.innerHTML = html + '<span class="grow"></span>' + inputChipHTML();
@@ -237,14 +247,14 @@
   };
   function route() {
     var name = (location.hash || '').replace('#', '') || 'home';
-    if (!PA.views[name]) name = 'home';
+    if (!PA.views[name]) name = PA.views.home ? 'home' : Object.keys(PA.views)[0];
     if (current && current.leave) { try { current.leave(); } catch (e) { console.error(e); } }
     if (PA.audio) PA.audio.allOff();
     if (PA.input) PA.input.setDemoPlaying(false);
     var v = PA.views[name];
     current = v; currentName = name;
     document.body.classList.toggle('focus', !!v.focus);
-    ui.$$('[data-nav]').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-nav') === name || (name === 'lesson' && a.getAttribute('data-nav') === 'home') || (name === 'practice' && a.getAttribute('data-nav') === 'songs')); });
+    ui.$$('[data-nav]').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-nav') === name || (name === 'lesson' && a.getAttribute('data-nav') === 'home') || (name === 'practice' && a.getAttribute('data-nav') === 'songs') || (name === 'play' && a.getAttribute('data-nav') === 'tools')); });
     var viewEl = document.getElementById('view');
     viewEl.className = v.full ? 'full' : 'view';
     viewEl.style.height = v.full ? '100%' : '';

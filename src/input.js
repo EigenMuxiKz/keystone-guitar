@@ -1,4 +1,4 @@
-/* Keystone Piano — input bus: on-screen, computer keyboard, MIDI, microphone */
+/* Keystone Guitar — input bus: on-screen fretboard, computer keyboard, MIDI, microphone */
 (function () {
   'use strict';
   var PA = (window.PA = window.PA || {});
@@ -21,10 +21,10 @@
   }
   function settings() { return PA.store ? PA.store.settings() : {}; }
 
-  function noteOn(midi, vel, source) {
+  function noteOn(midi, vel, source, pos) {
     source = source || 'screen';
     vel = vel === undefined ? 0.8 : vel;
-    if (midi < 21 || midi > 108) return;
+    if (midi < 24 || midi > 100) return;
     if (source === 'mic') {
       // ignore what the app itself is playing (speaker echo)
       if (demoMute || (PA.audio && PA.audio.isSounding(midi))) return;
@@ -32,9 +32,9 @@
     if (held[midi]) noteOff(midi, held[midi]);
     held[midi] = source;
     state.lastSource = source;
-    var playSound = source === 'screen' || source === 'qwerty' || (source === 'midi' && settings().midiSound !== false);
+    var playSound = source === 'screen' || (source === 'midi' && settings().midiSound !== false);
     if (playSound && PA.audio) PA.audio.noteOn(midi, vel, 0, { user: true });
-    dispatch({ type: 'on', midi: midi, vel: vel, source: source });
+    dispatch({ type: 'on', midi: midi, vel: vel, source: source, pos: pos || null });
   }
   function noteOff(midi, source) {
     if (!held[midi]) return;
@@ -47,41 +47,8 @@
     Object.keys(held).forEach(function (m) { if (!source || held[m] === source) noteOff(+m); });
   }
 
-  /* ---------- computer keyboard ---------- */
-  var QWERTY = { a: 0, w: 1, s: 2, e: 3, d: 4, f: 5, t: 6, g: 7, y: 8, h: 9, u: 10, j: 11, k: 12, o: 13, l: 14, p: 15, ';': 16, "'": 17 };
-  var qDown = {};
-  function typing(e) {
-    var t = e.target;
-    if (!t) return false;
-    var tag = (t.tagName || '').toLowerCase();
-    return tag === 'input' || tag === 'textarea' || tag === 'select' || t.isContentEditable;
-  }
-  window.addEventListener('keydown', function (e) {
-    if (e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
-    var k = e.key.toLowerCase();
-    if (k === 'z' || k === 'x') {
-      state.qwertyOctave = Math.max(1, Math.min(7, state.qwertyOctave + (k === 'z' ? -1 : 1)));
-      emitStatus();
-      if (PA.ui && PA.ui.toast) PA.ui.toast('Computer keys now start at C' + state.qwertyOctave);
-      return;
-    }
-    if (QWERTY[k] === undefined) return;
-    e.preventDefault();
-    if (e.repeat || qDown[k] !== undefined) return;
-    var midi = (state.qwertyOctave + 1) * 12 + QWERTY[k];
-    qDown[k] = midi;
-    noteOn(midi, 0.75, 'qwerty');
-  });
-  window.addEventListener('keyup', function (e) {
-    var k = e.key.toLowerCase();
-    if (qDown[k] === undefined) return;
-    noteOff(qDown[k], 'qwerty');
-    delete qDown[k];
-  });
-  window.addEventListener('blur', function () {
-    Object.keys(qDown).forEach(function (k) { noteOff(qDown[k], 'qwerty'); });
-    qDown = {};
-  });
+  /* (no computer-keyboard note input on guitar) */
+  var QWERTY = {};
 
   /* ---------- MIDI ---------- */
   function midiSupported() { return typeof navigator !== 'undefined' && !!navigator.requestMIDIAccess; }
@@ -163,6 +130,7 @@
       onLevel: function (rms, m) { state.mic.level = rms; state.mic.pitch = m; levelSubs.forEach(function (f) { f(rms, m); }); },
       onStatus: function (txt) { state.mic.message = txt; emitStatus(); }
     });
+    syncStreams();
     try {
       listener.setSensitivity(s.micSensitivity === undefined ? 0.5 : s.micSensitivity);
       listener.setPolyphonic(s.micPoly !== false);
@@ -170,7 +138,7 @@
     } catch (e) { }
     var ac = PA.audio ? PA.audio.ensure() : undefined;
     return Promise.resolve().then(function () { return listener.start(ac); }).then(function () {
-      state.mic.status = 'on'; state.mic.message = 'Listening. Play a note on your piano.'; emitStatus();
+      state.mic.status = 'on'; state.mic.message = 'Listening. Play a note on your guitar.'; emitStatus();
       return true;
     }).catch(function (err) {
       state.mic.status = 'denied'; state.mic.message = blockedMessage('microphone', err);
@@ -184,6 +152,14 @@
     state.mic.status = 'off'; state.mic.message = ''; state.mic.level = 0; emitStatus();
   }
   var levelSubs = [];
+  /* optional streams: tuner pitch (~30/s) and chord/strum frames; only computed while subscribed */
+  var pitchSubs = [], frameSubs = [];
+  function syncStreams() {
+    if (!listener || !listener.cb) return;
+    listener.cb.onPitch = pitchSubs.length ? function (p) { pitchSubs.slice().forEach(function (f) { try { f(p); } catch (e) { console.error(e); } }); } : null;
+    listener.cb.onFrame = frameSubs.length ? function (fr) { frameSubs.slice().forEach(function (f) { try { f(fr); } catch (e) { console.error(e); } }); } : null;
+  }
+  function sub(list, f) { list.push(f); syncStreams(); return function () { var i = list.indexOf(f); if (i >= 0) list.splice(i, 1); syncStreams(); }; }
 
   /* is played note acceptable for expected note? */
   function matches(expected, played, source) {
@@ -213,6 +189,10 @@
     startMidi: startMidi, stopMidi: stopMidi, midiSupported: midiSupported,
     startMic: startMic, stopMic: stopMic,
     micListener: function () { return listener; },
+    micOn: function () { return !!(listener && listener.running); },
+    onPitch: function (f) { return sub(pitchSubs, f); },
+    onFrame: function (f) { return sub(frameSubs, f); },
+    chordState: function (expected, opts) { return listener && listener.running ? listener.chordState(expected, opts) : null; },
     setDemoPlaying: function (on) { demoMute = !!on; if (listener && listener.setMuted) listener.setMuted(!!on); },
     matches: matches, inFrame: inFrame,
     qwertyMap: QWERTY

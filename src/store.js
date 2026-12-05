@@ -1,18 +1,25 @@
-/* Keystone Piano — local progress + settings (localStorage, safe fallbacks) */
+/* Keystone Guitar — local progress + settings (localStorage, safe fallbacks) */
 (function () {
   'use strict';
   var PA = (window.PA = window.PA || {});
-  var KEY = 'keystone-piano-v1';
+  var KEY = 'keystone-guitar-v1';
   var mem = null;
 
   var DEFAULTS = {
     lessons: {},          // id -> {stars, best, done, at}
     songs: {},            // id -> {stars, best, plays}
+    imported: [],         // user's imported songs (song objects)
+    tools: {},            // tool id -> best scores
     xp: 0,
     streak: { count: 0, last: null },
     days: {},             // 'YYYY-MM-DD' -> minutes practised
     settings: {
-      labels: 'names',          // names | fingers | none
+      labels: 'names',          // fretboard dots: names | none
+      tuningId: 'standard',     // tuner + fretboard tuning
+      leftHanded: false,
+      tabNames: false,          // show note names instead of fret numbers in tab
+      countIn: true,
+      tunerDone: null,          // date of last full tune-up
       volume: 0.8,
       dailyGoal: 15,            // minutes
       micSensitivity: 0.5,
@@ -21,7 +28,6 @@
       anyOctave: 'mic',         // mic | always | never
       midiSound: true,
       midiDevice: 'all',
-      keyRange: 'auto',         // auto | 2 | 4 | 88
       noteNaming: 'letters',    // letters | solfege
       lastLesson: null,
       metronome: false
@@ -110,7 +116,7 @@
     exportJSON: function () { return JSON.stringify(load()); },
     importJSON: function (txt) {
       var obj = JSON.parse(txt);
-      if (!obj || typeof obj !== 'object' || !obj.settings) throw new Error('That does not look like Keystone Piano progress.');
+      if (!obj || typeof obj !== 'object' || !obj.settings) throw new Error('That does not look like Keystone Guitar progress.');
       mem = merge(clone(DEFAULTS), obj); save(); emit();
     },
     reset: function () { mem = clone(DEFAULTS); save(); emit(); }
