@@ -378,6 +378,191 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 .bigchord{font:800 clamp(44px,9vw,80px)/1 var(--disp);letter-spacing:-.03em}
 .nextchord{font:700 22px var(--disp);color:var(--mute)}
 
+/* lessons (ui-learn, ui-steps) */
+/* home */
+.lhero{position:relative;overflow:hidden;background:linear-gradient(135deg,#e2701c 0%,#c9500c 62%,#9f3a08 100%)}
+.lhero::after{content:'';position:absolute;right:-60px;bottom:-90px;width:300px;height:300px;border-radius:50%;border:26px solid rgba(255,255,255,.07);pointer-events:none}
+.lhero>*{position:relative;z-index:1}
+.lheyebrow{margin:0 0 6px;font-weight:650;color:#ffe9d8;font-size:15px}
+.lhsum{margin:8px 0 16px;max-width:52ch;color:#fff}
+.lhmin{display:inline-block;margin-left:4px;padding:0 8px;border-radius:999px;background:rgba(255,255,255,.18);font-size:13px;font-weight:650;white-space:nowrap}
+.lhero .btn.lhghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.6)}
+.lhero .btn.lhghost:hover{background:rgba(255,255,255,.12)}
+.lhring{display:grid;justify-items:center;gap:2px;color:#fff;font-size:13px;font-weight:600}
+.lhring span{opacity:.85}
+.lof{font-size:15px;color:var(--mute)}
+.lpathh{margin-bottom:6px}
+.lpath{position:relative;margin-top:8px}
+.lpath::before{content:'';position:absolute;left:31px;top:20px;bottom:20px;width:3px;border-radius:2px;background:repeating-linear-gradient(180deg,var(--line) 0 10px,transparent 10px 16px)}
+.lpath .level{position:relative}
+.lpath .lvnum{background:var(--wood);border:3px solid var(--bg);box-shadow:0 0 0 1.5px var(--line)}
+.lpath .lvnum span{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--lvc);color:#fff;font-size:21px;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.lpath .level.cur .lvnum{background:var(--wood);box-shadow:0 0 0 3px var(--felt)}
+.lpath .level.done .lvnum{background:var(--wood)}
+.lpath .level.done .lvnum span{background:var(--ok)}
+.lpath .level.locked .lvnum{opacity:.7}
+.lvhead h3{font-size:20px}
+.lvtag{margin:0}
+.lvbar{height:6px;border-radius:3px;background:var(--panel2);overflow:hidden;margin:8px 0 2px;max-width:320px}
+.lvbar i{display:block;height:100%;background:var(--lvc);border-radius:3px}
+.level.done .lvbar i{background:var(--ok)}
+.lvskills{margin:4px 0 0}
+.lpath .lesson{min-height:64px}
+.lpath .lesson .stars{font-size:14px}
+@media(max-width:600px){.lpath::before{display:none}.lhero .row{flex-direction:column;align-items:stretch}.lhring .ring{width:84px;height:84px}}
+
+/* lesson player */
+.lsp .lphead{gap:10px}
+.lphtitle{display:grid;line-height:1.2;min-width:0;max-width:34%}
+.lphtitle b{font:700 16px var(--disp);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lphlv{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+.lsp .lphead .bar>i{background:var(--lvc,var(--felt))}
+.lpn{white-space:nowrap;font-variant-numeric:tabular-nums}
+.lsp .lpfoot{flex-wrap:wrap;padding-bottom:max(10px,env(safe-area-inset-bottom,0px))}
+.lsp .lpfoot .feedback{flex:1 1 200px;text-align:center;padding:0 6px;line-height:1.35}
+.lsp .lpfoot #lpnext{min-width:132px}
+.stepcard{max-width:900px}
+.stepcard.st-play,.stepcard.st-scale,.stepcard.st-find,.stepcard.st-fretNote,.stepcard.st-improv,.stepcard.st-changes,.stepcard.st-chord,.stepcard.st-listen{max-width:1040px}
+.stepbody{display:grid;gap:14px}
+.stepbody>.row,.stepbody .grid>.row{justify-self:stretch}
+.stepcard .btn.small{min-height:44px}
+@media(max-width:700px){
+ .lphtitle{display:none}
+ .lsp .lpfoot{gap:6px 8px;padding:8px 10px}
+ .lsp .lpfoot .feedback{order:-1;flex-basis:100%;min-height:0;font-size:15px}
+ .lsp .lpfoot .feedback:empty{display:none}
+ .lsp .lpfoot #lpnext{flex:1}
+ #lpback span{display:none}
+ #lpback{width:44px;padding:0}
+ .lpchiplbl{display:none}
+ .steptext{font-size:16px}
+}
+.ldstats{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.ldstats div{background:var(--panel);border-radius:12px;padding:10px 18px;min-width:96px}
+.ldstats b{display:block;font:700 26px/1.1 var(--disp)}
+.ldstats span{font-size:13px;color:var(--mute)}
+.ldbtns{justify-content:center}
+.ldbtns .btn span{overflow:hidden;text-overflow:ellipsis;max-width:46vw}
+
+/* shared step parts */
+.lsctl{gap:8px 10px}
+.lsctl .grow{flex:1}
+.lstempo{min-height:32px;padding:4px 12px;font-variant-numeric:tabular-nums}
+.lsmic{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lsmic .listen{min-height:44px;padding:0 14px;border-radius:999px;background:var(--oksoft);color:var(--ok)}
+.lsmic .listen .meter{background:rgba(127,127,127,.25)}
+.ldot{width:9px;height:9px;border-radius:50%;background:var(--ok);animation:pulse 1.4s ease-in-out infinite}
+.lsmichint{max-width:16em;line-height:1.3}
+.lself{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end;border-top:1px dashed var(--line);padding-top:12px}
+.lfb{--fbh:none}
+.lfb .fbwrap{padding:6px 4px 0}
+.lfb .fb{max-height:none}
+.lfb .fb .mk text{font-size:14px}
+.ltaphelp{margin:-6px 0 0}
+.lstab{background:var(--bg);border:1.5px solid var(--line);border-radius:14px;padding:4px 0;overflow:hidden}
+.lstab .tabview{border-radius:12px}
+.lcdwrap{display:grid;place-items:center;background:var(--panel);border-radius:14px;padding:8px 10px;color:var(--ink)}
+.lcdwrap .cd{width:100%;height:auto}
+.lbig{font:800 32px/1 var(--disp);letter-spacing:-.02em;vertical-align:-3px;color:var(--ink)}
+.lbig svg{color:var(--ok);vertical-align:-4px}
+.lprompt{font-weight:650;font-size:18px}
+.lfindhead{align-items:center}
+.lscaleinfo{margin:0;font-size:16px}
+.lroot{color:var(--felt)}
+
+/* read */
+.lreadchord{display:grid;grid-template-columns:minmax(120px,170px) minmax(0,1fr);gap:18px;align-items:center}
+
+/* chord */
+.lchord{display:grid;grid-template-columns:minmax(140px,200px) minmax(0,1fr);gap:20px;align-items:center}
+.lchord .lcdwrap{cursor:pointer}
+.lchordinfo{display:grid;gap:12px;align-content:start}
+.stringfb span{display:inline-flex;align-items:center;justify-content:center;gap:2px;min-height:36px}
+.stringfb span b{font-weight:800}
+.stringfb span.mute{opacity:.5}
+@media(max-width:560px){.lchord,.lreadchord{grid-template-columns:minmax(0,130px) minmax(0,1fr);gap:12px}.lchord .bigchord,.lreadchord .bigchord{font-size:44px}.stringfb{gap:4px}.stringfb span{min-width:36px;padding:4px 4px}}
+
+/* changes */
+.lchgmode{justify-self:start;max-width:100%}
+.lchgmode button{min-height:40px}
+.lchgrow{display:grid;grid-template-columns:minmax(150px,200px) minmax(90px,130px) minmax(0,1fr);gap:16px;align-items:center}
+.lchgnow{display:grid;gap:6px;justify-items:center}
+.lchgnow .bigchord{font-size:clamp(36px,6vw,56px)}
+.lchgnext{display:grid;gap:4px;justify-items:center;opacity:.8}
+.lchgnext .lcdwrap{padding:6px}
+.lchgside{display:grid;gap:12px;align-content:start}
+.ldots{display:flex;flex-wrap:wrap;gap:6px}
+.ldots i{width:14px;height:14px;border-radius:50%;background:var(--panel2);display:block}
+.ldots i.on{background:var(--hint);box-shadow:0 0 0 3px var(--hintsoft)}
+.ldots i.ok{background:var(--ok)}
+.lclick{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.lclick[hidden]{display:none}
+@media(max-width:700px){.lchgrow{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}.lchgside{grid-column:1/-1}}
+
+/* strum */
+.lstrum{display:grid;gap:14px;position:relative}
+.lstrumtop{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:center}
+.lstrumchord{display:flex;gap:12px;align-items:center}
+.lstrumchord .lcdwrap{width:112px}
+.lstrumchord .bigchord{font-size:clamp(40px,6vw,60px)}
+.lstrumright{display:grid;gap:10px}
+.lspat span{width:44px;height:54px;font-size:24px;align-content:start;padding-top:4px;transition:background .06s}
+.lspat span.chuck{color:var(--mute)}
+.lspat.s16 span{width:30px;height:48px;font-size:18px}
+.lspat.s16 span small{font-size:9px}
+.lsres{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-height:14px}
+.lsres i{width:12px;height:12px;border-radius:3px;background:var(--panel2);display:block}
+.lsres i.bar{margin-left:6px}
+.lsres i.good{background:var(--ok)}
+.lsres i.close{background:var(--gold)}
+.lsres i.miss{background:var(--bad)}
+.lscount{position:absolute;left:50%;top:6px;transform:translateX(-50%);font:800 72px/1 var(--disp);color:var(--felt);pointer-events:none;opacity:0;z-index:3;text-shadow:0 2px 10px var(--bg)}
+.lscount.on{opacity:1}
+.lguide{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:14px;font-weight:600;cursor:pointer}
+.lguide input{width:22px;height:22px;accent-color:var(--felt)}
+.tapbtn{touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.tapbtn:active{background:var(--felt);border-color:var(--felt)}
+@media(max-width:560px){.lstrumtop{grid-template-columns:minmax(0,1fr)}.lstrumchord .lcdwrap{width:92px}.lspat span{width:36px;height:50px;font-size:21px}.lspat.s16 span{width:19px;font-size:14px}.lspat.s16 span small{font-size:8px}}
+
+/* rhythm */
+.lrstrip .beat.barl{background:var(--mute);width:2px}
+.grid>.lscount{position:relative;left:auto;top:auto;transform:none;height:0;overflow:visible;text-align:center;margin:-8px 0}
+.grid>.lscount.on{height:auto;margin:0}
+
+/* fretNote */
+.lletters{grid-template-columns:repeat(6,minmax(0,1fr))}
+.lletters button{min-height:52px;display:grid;place-items:center;line-height:1.05;color:var(--ink)}
+.lletters button small{font:600 12px var(--text);color:var(--mute)}
+.lletters button.ok{border-color:var(--ok);background:var(--oksoft)}
+.lletters button.bad{border-color:var(--bad);background:var(--badsoft)}
+
+/* tune */
+.ltune{display:grid;gap:16px;justify-items:center;text-align:center}
+.ltstrings button{min-width:64px;min-height:64px;color:var(--ink)}
+.ltread{display:grid;gap:8px;justify-items:center;width:min(100%,520px)}
+.lnote{font-size:clamp(56px,10vw,88px)}
+.ltgauge{position:relative;width:100%;height:46px;border-radius:12px;background:var(--panel);overflow:hidden}
+.ltzone{position:absolute;left:45%;width:10%;top:0;bottom:0;background:var(--oksoft)}
+.ltmid{position:absolute;left:50%;top:6px;bottom:6px;width:2px;margin-left:-1px;background:var(--ok)}
+.ltneedle{position:absolute;left:50%;top:4px;bottom:4px;width:6px;margin-left:-3px;border-radius:3px;background:var(--felt);transition:left .09s linear}
+.ltneedle.ok{background:var(--ok)}
+.ltl,.ltr{position:absolute;top:50%;transform:translateY(-50%);font:700 18px var(--text);color:var(--mute)}
+.ltl{left:10px}.ltr{right:10px}
+.ltune .lsctl{justify-content:center}
+
+/* quiz + ear */
+.lq{margin:0}
+.lexplain{margin:0;color:var(--mute);font-size:15px}
+.lexplain:empty{display:none}
+.opt{color:var(--ink)}
+.lear .opt{text-align:center}
+
+/* song */
+.lsong{display:grid;grid-template-columns:72px minmax(0,1fr);gap:16px;align-items:start}
+.lsongart{width:72px;height:72px;border-radius:16px;display:grid;place-items:center;background:var(--felt);color:#fff}
+.lsong h3{font-size:22px}
+@media(max-width:480px){.lsong{grid-template-columns:minmax(0,1fr)}.lsongart{width:56px;height:56px}}
+
 </style>
 </head>
 <body>
@@ -9225,12 +9410,2602 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 })();
 
 </script>
+<script>/* ui-tuner.js */
+/* Keystone Guitar — tuner: chromatic + guitar tuner view (#tuner) and an embeddable compact widget (ui.tunerWidget) */
+(function () {
+  'use strict';
+  var PA = (window.PA = window.PA || {});
+  var ui = PA.ui;
+
+  var LN2 = Math.LN2;
+  var SHARP = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+  var FLAT = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
+  var ORD = ['', '1st', '2nd', '3rd', '4th', '5th', '6th'];
+
+  function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
+  function now() { return (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now()) / 1000; }
+  function mfOf(freq, a4) { return 69 + 12 * Math.log(freq / a4) / LN2; }
+  function freqOf(m, a4) { return a4 * Math.pow(2, (m - 69) / 12); }
+  function prettyName(name) { return String(name).replace(/^([A-G])#/, '$1♯').replace(/^([A-G])b/, '$1♭'); }
+  function octaveOf(m) { return Math.floor(Math.round(m) / 12) - 1; }
+
+  /* tuning id -> [{s, midi, name}] for strings 6..1 (low to high) */
+  function tuningInfo(id) {
+    var tun = PA.guitar.tuning(id), def = PA.guitar.TUNINGS[id];
+    var flats = def ? def.notes.some(function (n) { return /^[A-G]b/.test(n); }) : false;
+    return tun.map(function (m, i) {
+      var nm = def ? def.notes[i].replace(/-?\d+$/, '') : PA.theory.midiToName(m).replace(/-?\d+$/, '');
+      return { s: 6 - i, midi: m, name: prettyName(nm), flats: flats };
+    });
+  }
+
+  /* ---------- One-euro filter: smooth when still, fast when the pitch moves (no lag while turning a peg) ---------- */
+  function OneEuro(minCut, beta, dCut) { this.minCut = minCut; this.beta = beta; this.dCut = dCut || 1; this.reset(); }
+  OneEuro.prototype.reset = function () { this.x = null; this.dx = 0; this.t = 0; };
+  OneEuro.prototype.alpha = function (dt, cut) { var tau = 1 / (2 * Math.PI * cut); return 1 / (1 + tau / dt); };
+  OneEuro.prototype.filter = function (x, t) {
+    if (this.x === null) { this.x = x; this.dx = 0; this.t = t; return x; }
+    var dt = Math.max(0.005, Math.min(0.25, t - this.t)); this.t = t;
+    var dx = (x - this.x) / dt;
+    this.dx = this.dx + this.alpha(dt, this.dCut) * (dx - this.dx);
+    var cut = this.minCut + this.beta * Math.abs(this.dx);
+    this.x = this.x + this.alpha(dt, cut) * (x - this.x);
+    return this.x;
+  };
+
+  /* ---------- Tuner core: readings -> what to show. Pure logic, no DOM (unit-testable). ----------
+     opts: tuning (midis low->high), a4, mode 'guitar'|'chromatic', tolerance (cents, in tune), holdMs, doneMs */
+  function TunerCore(opts) {
+    opts = opts || {};
+    this.tun = opts.tuning || [40, 45, 50, 55, 59, 64];
+    this.a4 = opts.a4 || 440;
+    this.mode = opts.mode || 'guitar';
+    this.tol = opts.tolerance || 3;
+    this.hold = (opts.holdMs || 1200) / 1000;
+    this.doneNeed = (opts.doneMs || 500) / 1000;
+    this.lock = null;           // locked string number (1..6) or null = auto
+    this.euro = new OneEuro(1.0, 0.012, 1.0);
+    this.done = {};             // string -> true once in tune for doneNeed seconds
+    this.inT = {};              // string -> {start, last}
+    this.reset();
+  }
+  TunerCore.prototype.reset = function () {
+    this.cur = null;            // current display {note, s, cents, freq, mf, target}
+    this.lastGood = -1e9; this.prevMf = null; this.pend = null; this.curS = null; this.euro.reset();
+  };
+  TunerCore.prototype.resetDone = function () { this.done = {}; this.inT = {}; };
+  TunerCore.prototype.setTuning = function (tun) { this.tun = tun; this.resetDone(); this.reset(); };
+  TunerCore.prototype.setA4 = function (a4) { this.a4 = a4; this.reset(); };
+  TunerCore.prototype.setLock = function (s) { this.lock = s || null; this.curS = s || null; this.euro.reset(); this.pend = null; };
+  TunerCore.prototype.allDone = function () { for (var s = 1; s <= 6; s++) if (!this.done[s]) return false; return true; };
+
+  /* choose the string for a fractional midi reading (with octave folding and hysteresis) -> {s, d} or null */
+  TunerCore.prototype.pickString = function (mf) {
+    var tun = this.tun, i, best = null;
+    function fold(d) { if (Math.abs(d - 12) < 0.8) return d - 12; if (Math.abs(d + 12) < 0.8) return d + 12; if (Math.abs(d - 24) < 0.8) return d - 24; return d; }
+    if (this.lock) {
+      var dl = mf - tun[6 - this.lock];
+      return { s: this.lock, d: fold(dl) };   // locked: always measure against that string, an octave error folds back
+    }
+    for (i = 0; i < 6; i++) { var d = mf - tun[i]; if (!best || Math.abs(d) < Math.abs(best.d)) best = { s: 6 - i, d: d }; }
+    if (this.curS) {
+      // hysteresis: stay on the current string unless the other one is clearly closer; an octave reading folds back
+      var dc = mf - tun[6 - this.curS], dcf = fold(dc);
+      if (Math.abs(dcf) < 0.8 && Math.abs(dc) > 6 && Math.abs(best.d) > 0.8) return { s: this.curS, d: dcf };
+      if (best.s !== this.curS && Math.abs(dc) < Math.abs(best.d) + 0.25) return { s: this.curS, d: dc };
+    }
+    if (Math.abs(best.d) > 3.5) return null;   // far from every open string (a fretted note): chromatic display
+    return best;
+  };
+
+  /* feed one reading ({freq, clarity} or null) at time t (s). Returns the display state. */
+  TunerCore.prototype.feed = function (p, t) {
+    t = t === undefined ? now() : t;
+    var fresh = t - this.lastGood > 0.25;   // first reading after a silence (a new pluck)
+    var ok = p && p.freq > 50 && p.freq < 1500 && p.clarity >= (fresh ? 0.85 : 0.72);
+    if (ok) {
+      var mf = mfOf(p.freq, this.a4);
+      // a single wild reading (jump > 60 cents without a new pluck) must be confirmed by the next one
+      if (!fresh && this.prevMf !== null && Math.abs(mf - this.prevMf) > 0.6) {
+        if (!this.pend || Math.abs(this.pend - mf) > 0.5) { this.pend = mf; return this.state(t); }
+      }
+      this.pend = null;
+      var jump = this.prevMf === null || Math.abs(mf - this.prevMf) > 0.6;
+      this.prevMf = mf; this.lastGood = t;
+      var c;
+      if (this.mode === 'guitar') {
+        var pick = this.pickString(mf);
+        if (pick) {
+          if (pick.s !== this.curS || jump || fresh) this.euro.reset();
+          this.curS = pick.s;
+          var target = this.tun[6 - pick.s];
+          var cents = this.euro.filter(pick.d * 100, t);
+          c = { s: pick.s, target: target, note: target, cents: cents, raw: pick.d * 100, freq: p.freq, mf: mf };
+        }
+      }
+      if (!c) {
+        var r = Math.round(mf);
+        if (!this.cur || this.cur.note !== r || this.cur.s || jump || fresh) this.euro.reset();
+        if (this.mode === 'guitar' && !this.lock) this.curS = null;
+        c = { s: null, target: r, note: r, cents: this.euro.filter((mf - r) * 100, t), raw: (mf - r) * 100, freq: p.freq, mf: mf };
+      }
+      this.cur = c;
+      this.trackDone(c, t);
+    }
+    return this.state(t);
+  };
+  TunerCore.prototype.trackDone = function (c, t) {
+    if (!c.s) return;
+    var k = c.s, it = this.inT[k];
+    if (Math.abs(c.cents) <= this.tol) {
+      if (!it || t - it.last > 0.2) it = this.inT[k] = { start: t, last: t };
+      it.last = t;
+      if (t - it.start >= this.doneNeed && !this.done[k]) { this.done[k] = true; this.justDone = k; }
+    } else if (it && Math.abs(c.cents) > this.tol + 2) delete this.inT[k];
+  };
+  TunerCore.prototype.state = function (t) {
+    var age = t - this.lastGood, c = this.cur;
+    if (!c || age > 30) return { live: false, idle: true, cur: c };
+    return { live: age <= 0.15, held: age > 0.15 && age <= this.hold, idle: age > this.hold, cur: c, age: age,
+      inTune: Math.abs(c.cents) <= this.tol };
+  };
+
+  /* ---------- gauge SVG (-50..+50 cents) ---------- */
+  var GX = 260, GY = 262, GR = 220, SPAN = 58; // degrees for 50 cents
+  function polar(r, deg) { var a = (deg - 90) * Math.PI / 180; return [GX + r * Math.cos(a), GY + r * Math.sin(a)]; }
+  function centsDeg(c) { return clamp(c, -50, 50) / 50 * SPAN; }
+  function arcPath(r1, r2, d1, d2) {
+    var a = polar(r2, d1), b = polar(r2, d2), c = polar(r1, d2), d = polar(r1, d1);
+    return 'M' + a[0].toFixed(1) + ' ' + a[1].toFixed(1) + 'A' + r2 + ' ' + r2 + ' 0 0 1 ' + b[0].toFixed(1) + ' ' + b[1].toFixed(1) +
+      'L' + c[0].toFixed(1) + ' ' + c[1].toFixed(1) + 'A' + r1 + ' ' + r1 + ' 0 0 0 ' + d[0].toFixed(1) + ' ' + d[1].toFixed(1) + 'Z';
+  }
+  function gaugeSVG(tol) {
+    var h = ['<svg class="tgv" viewBox="0 0 520 290" role="img" aria-label="Tuning gauge, minus 50 to plus 50 cents">'];
+    h.push('<path class="tgbg" d="' + arcPath(GR - 44, GR + 8, -SPAN - 4, SPAN + 4) + '"/>');
+    h.push('<path class="tgzone" d="' + arcPath(GR - 44, GR + 8, -centsDeg(tol), centsDeg(tol)) + '"/>');
+    for (var c = -50; c <= 50; c += 5) {
+      var big = c % 25 === 0, mid = c % 10 === 0, deg = centsDeg(c);
+      var p1 = polar(GR - (big ? 30 : mid ? 20 : 12), deg), p2 = polar(GR, deg);
+      h.push('<line class="tgt' + (big ? ' big' : '') + '" x1="' + p1[0].toFixed(1) + '" y1="' + p1[1].toFixed(1) + '" x2="' + p2[0].toFixed(1) + '" y2="' + p2[1].toFixed(1) + '"/>');
+      if (big) { var lp = polar(GR + 26, deg); h.push('<text class="tgl" x="' + lp[0].toFixed(1) + '" y="' + (lp[1] + 5).toFixed(1) + '" text-anchor="middle">' + (c > 0 ? '+' : c < 0 ? '−' : '') + Math.abs(c) + '</text>'); }
+    }
+    var fl = polar(GR - 64, -SPAN + 6), sh = polar(GR - 64, SPAN - 6);
+    h.push('<text class="tgside" x="' + fl[0].toFixed(1) + '" y="' + fl[1].toFixed(1) + '" text-anchor="start">♭ low</text>');
+    h.push('<text class="tgside" x="' + sh[0].toFixed(1) + '" y="' + sh[1].toFixed(1) + '" text-anchor="end">high ♯</text>');
+    h.push('<g class="tgneedle" transform="rotate(0 ' + GX + ' ' + GY + ')"><line x1="' + GX + '" y1="' + GY + '" x2="' + GX + '" y2="' + (GY - GR + 6) + '"/><circle cx="' + GX + '" cy="' + (GY - GR + 10) + '" r="5"/></g>');
+    h.push('<circle class="tghub" cx="' + GX + '" cy="' + GY + '" r="13"/>');
+    h.push('</svg>');
+    return h.join('');
+  }
+
+  /* ---------- headstock (3 + 3) with string buttons ---------- */
+  function headstockSVG() {
+    // strings converge from the pegs to the nut at the bottom; low E string on the left (as you look at the guitar)
+    var h = ['<svg class="thsvg" viewBox="0 0 160 300" aria-hidden="true">'];
+    h.push('<path class="thwood" d="M38 300 L30 70 Q28 18 80 8 Q132 18 130 70 L122 300 Z"/>');
+    var pegY = [70, 140, 210], nutX = [55, 65, 75, 85, 95, 105];
+    // left pegs top->bottom: D A E (strings 4 5 6) ; right pegs top->bottom: G B e (3 2 1)
+    var left = [4, 5, 6], right = [3, 2, 1];
+    function sx(s) { return nutX[6 - s]; }
+    left.forEach(function (s, k) { h.push('<line class="thstr" data-hs="' + s + '" x1="' + sx(s) + '" y1="300" x2="42" y2="' + pegY[k] + '"/><circle class="thpost" cx="42" cy="' + pegY[k] + '" r="6"/>'); });
+    right.forEach(function (s, k) { h.push('<line class="thstr" data-hs="' + s + '" x1="' + sx(s) + '" y1="300" x2="118" y2="' + pegY[k] + '"/><circle class="thpost" cx="118" cy="' + pegY[k] + '" r="6"/>'); });
+    h.push('<rect class="thnut" x="36" y="288" width="88" height="10" rx="2"/>');
+    h.push('</svg>');
+    return h.join('');
+  }
+
+  /* ---------- the tuner UI (full view or compact widget) ----------
+     opts: compact, tuning (id; default settings), tolerance (cents), onDone(), onString(s), showControls */
+  function createTuner(root, opts) {
+    opts = opts || {};
+    var S = PA.store.settings();
+    var tuningId = opts.tuning || S.tuningId || 'standard';
+    var a4 = clamp(+S.tuning || 440, 415, 466);
+    var info = tuningInfo(tuningId);
+    var core = new TunerCore({ tuning: info.map(function (x) { return x.midi; }), a4: a4, tolerance: opts.tolerance || 3, mode: opts.mode || 'guitar' });
+    var compact = !!opts.compact, destroyed = false, offs = [], raf = 0, refTimer = null, refPlaying = null, celebrated = false;
+    var disp = { deg: 0, strobe: 0, t: now() };
+    var reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function stringBtn(x) {
+      return '<button class="tsbtn" data-s="' + x.s + '" aria-label="String ' + x.s + ', ' + x.name + '. Tap to lock and hear it">' +
+        '<b>' + x.name + '</b><small>' + x.s + '</small><i class="tsok" aria-hidden="true">' + ui.icon('check', 14) + '</i></button>';
+    }
+    function controlsHTML() {
+      return '<div class="tctl">' +
+        '<div class="seg" id="tmode" role="group" aria-label="Tuner mode"><button data-v="guitar">Guitar</button><button data-v="chromatic">Chromatic</button></div>' +
+        '<label class="tsel"><span class="small muted">Tuning</span><select id="ttun" aria-label="Guitar tuning">' + Object.keys(PA.guitar.TUNINGS).map(function (k) {
+          return '<option value="' + k + '"' + (k === tuningId ? ' selected' : '') + '>' + ui.esc(PA.guitar.TUNINGS[k].name) + '</option>';
+        }).join('') + '</select></label>' +
+        '<div class="ta4" role="group" aria-label="Reference pitch"><span class="small muted">A4 =</span><button class="btn icon small" id="ta4m" aria-label="Lower reference pitch">−</button>' +
+        '<b id="ta4v"></b><button class="btn icon small" id="ta4p" aria-label="Raise reference pitch">+</button></div></div>';
+    }
+    var html;
+    if (compact) {
+      html = '<div class="tw">' +
+        '<div class="twread"><div class="tnotebox"><span class="tnote" id="tnote">–</span></div><div><div class="tcents" id="tcents"></div><div class="thint" id="thint"></div></div></div>' +
+        '<div class="tgauge" id="tgauge">' + gaugeSVG(core.tol) + '</div>' +
+        '<div class="tstrobe" id="tstrobe" aria-hidden="true"><i></i></div>' +
+        '<div class="tsrow">' + info.map(stringBtn).join('') + '</div>' +
+        '<div id="tmic"></div><p class="small muted tstat" id="tstat"></p></div>';
+    } else {
+      html = '<div class="tuner2">' +
+        '<section class="tcard tdisp">' +
+          '<div class="tread"><div class="tnotebox"><span class="tnote" id="tnote">–</span></div>' +
+          '<div class="tsub"><span class="tcents" id="tcents"></span><span class="tfreq" id="tfreq"></span></div></div>' +
+          '<div class="tgauge" id="tgauge">' + gaugeSVG(core.tol) + '</div>' +
+          '<div class="tstrobe" id="tstrobe" aria-hidden="true"><i></i></div>' +
+          '<div class="thint" id="thint" aria-live="polite"></div>' +
+          '<div id="tmic"></div>' +
+        '</section>' +
+        '<section class="tcard tside">' +
+          '<div class="thead"><div class="thcol">' + [4, 5, 6].map(function (s) { return stringBtn(info[6 - s]); }).join('') + '</div>' +
+          '<div class="thmid">' + headstockSVG() + '</div>' +
+          '<div class="thcol">' + [3, 2, 1].map(function (s) { return stringBtn(info[6 - s]); }).join('') + '</div></div>' +
+          '<p class="small tstat" id="tstat" aria-live="polite"></p>' +
+          '<div class="tprog" id="tprog"></div>' +
+          controlsHTML() +
+        '</section>' +
+        '<div id="tparty"></div>' +
+      '</div>';
+    }
+    root.innerHTML = html;
+    var $ = function (sel) { return root.querySelector(sel); };
+    var needle = $('.tgneedle'), gauge = $('#tgauge'), strobe = $('#tstrobe i');
+
+    /* ---- painting ---- */
+    function noteLabel(m) {
+      var pc = ((Math.round(m) % 12) + 12) % 12;
+      var flats = info[0].flats;
+      return (flats ? FLAT : SHARP)[pc];
+    }
+    var lastPaint = { note: null, cls: '', cents: null, hint: null, s: null };
+    function paintReading(st) {
+      var c = st.cur, noteEl = $('#tnote'), centsEl = $('#tcents'), hintEl = $('#thint'), freqEl = $('#tfreq');
+      var cls = !c || st.idle ? 'idle' : st.held ? 'held' : 'live';
+      var inTune = c && !st.idle && st.inTune;
+      root.classList.toggle('t-in', !!inTune);
+      root.classList.toggle('t-idle', cls === 'idle');
+      root.classList.toggle('t-held', cls === 'held');
+      if (!c) {
+        if (lastPaint.note !== 'none') {
+          noteEl.innerHTML = '–'; centsEl.textContent = ''; if (freqEl) freqEl.textContent = '';
+          hintEl.innerHTML = micOn() ? '<span class="muted">Pluck one string and let it ring</span>' : '';
+          lastPaint.note = 'none';
+        }
+        return;
+      }
+      var name = c.s ? info[6 - c.s].name : noteLabel(c.note);
+      var key = name + octaveOf(c.note);
+      if (lastPaint.note !== key) { noteEl.innerHTML = ui.esc(name) + '<sub>' + octaveOf(c.note) + '</sub>'; lastPaint.note = key; }
+      var cr = Math.round(c.cents);
+      var ctext = st.idle ? '' : (Math.abs(c.cents) > 99.5 ? (c.cents > 0 ? '+' : '−') + (Math.abs(c.cents) / 100).toFixed(1) + ' semitones' : (cr > 0 ? '+' : cr < 0 ? '−' : '±') + Math.abs(cr) + ' cents');
+      if (centsEl.textContent !== ctext) centsEl.textContent = ctext;
+      if (freqEl) { var ft = st.idle ? '' : c.freq.toFixed(1) + ' Hz'; if (freqEl.textContent !== ft) freqEl.textContent = ft; }
+      var h;
+      if (st.idle) h = '<span class="muted">Pluck ' + (core.lock ? 'string ' + core.lock : 'a string') + ' again</span>';
+      else if (inTune) h = '<span class="tok">' + ui.icon('check', 20) + ' In tune</span>';
+      else if (c.cents < 0) h = '<span class="tup">' + arrow('up') + (c.s ? 'Tighten' : 'Too low') + (Math.abs(c.cents) > 50 ? ' (a lot)' : Math.abs(c.cents) < 10 ? ' a little' : '') + '</span>';
+      else h = '<span class="tdown">' + arrow('down') + (c.s ? 'Loosen' : 'Too high') + (Math.abs(c.cents) > 50 ? ' (a lot)' : Math.abs(c.cents) < 10 ? ' a little' : '') + '</span>';
+      if (lastPaint.hint !== h) { hintEl.innerHTML = h; lastPaint.hint = h; }
+      if (lastPaint.s !== c.s) {
+        ui.$$('.tsbtn', root).forEach(function (b) { b.classList.toggle('near', +b.getAttribute('data-s') === c.s); });
+        ui.$$('.thstr', root).forEach(function (l) { l.classList.toggle('near', +l.getAttribute('data-hs') === c.s); });
+        lastPaint.s = c.s;
+      }
+    }
+    function arrow(dir) {
+      return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        (dir === 'up' ? '<path d="M12 20V5M5 11l7-7 7 7"/>' : '<path d="M12 4v15M5 13l7 7 7-7"/>') + '</svg>';
+    }
+    function paintStrings() {
+      ui.$$('.tsbtn', root).forEach(function (b) {
+        var s = +b.getAttribute('data-s');
+        b.classList.toggle('done', !!core.done[s]);
+        b.classList.toggle('lock', core.lock === s);
+        b.setAttribute('aria-pressed', core.lock === s ? 'true' : 'false');
+      });
+      ui.$$('.thstr', root).forEach(function (l) { l.classList.toggle('done', !!core.done[+l.getAttribute('data-hs')]); });
+      var n = 0; for (var s = 1; s <= 6; s++) if (core.done[s]) n++;
+      var prog = $('#tprog');
+      if (prog) prog.innerHTML = '<div class="bar" aria-label="' + n + ' of 6 strings in tune"><i style="width:' + (n / 6 * 100) + '%"></i></div><span class="small muted">' + n + ' of 6 strings in tune</span>';
+      paintStatus();
+    }
+    function paintStatus() {
+      var stEl = $('#tstat'); if (!stEl) return;
+      var t;
+      if (refPlaying) t = 'Playing the reference note for string ' + refPlaying + '…';
+      else if (core.mode === 'chromatic') t = 'Chromatic: shows the nearest note for anything you play.';
+      else if (core.lock) t = 'Locked on string ' + core.lock + ' (' + info[6 - core.lock].name + '). Tap it again to go back to automatic.';
+      else t = compact ? 'Pluck any string, or tap one to hear it.' : 'Automatic: pluck any string. Tap a string to lock onto it and hear how it should sound.';
+      stEl.textContent = t;
+    }
+
+    /* ---- animation: needle eases toward the filtered reading; strobe stripes drift with the offset ---- */
+    var target = { deg: 0, cents: 0, active: false };
+    function frame() {
+      if (destroyed) return;
+      raf = requestAnimationFrame(frame);
+      var t = now(), dt = Math.min(0.1, t - disp.t); disp.t = t;
+      var st = core.state(t);
+      if (st.cur && !st.idle) { target.deg = centsDeg(st.cur.cents); target.cents = st.cur.cents; target.active = true; }
+      else { target.deg = 0; target.cents = 0; target.active = false; }
+      var k = 1 - Math.exp(-dt / (target.active ? 0.045 : 0.25));
+      disp.deg += (target.deg - disp.deg) * k;
+      if (needle) needle.setAttribute('transform', 'rotate(' + disp.deg.toFixed(2) + ' ' + GX + ' ' + GY + ')');
+      if (strobe && !reduced) {
+        var c = target.active ? clamp(target.cents, -50, 50) : 0;
+        var v = Math.abs(c) <= core.tol * 0.5 ? 0 : c * 3.2;   // px/s; still when dead on
+        disp.strobe = (disp.strobe + v * dt) % 48;
+        strobe.style.transform = 'translateX(' + (disp.strobe - 48).toFixed(1) + 'px)';
+      }
+      paintReading(st);
+    }
+
+    /* ---- pitch stream ---- */
+    function onPitch(p) {
+      if (refPlaying) p = null;
+      core.justDone = null;
+      core.feed(p, now());
+      if (core.justDone) {
+        var s = core.justDone;
+        paintStrings();
+        var b = root.querySelector('.tsbtn[data-s="' + s + '"]'); if (b) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
+        if (opts.onString) try { opts.onString(s); } catch (e) { console.error(e); }
+        if (core.allDone() && !celebrated) celebrate();
+      }
+    }
+    function micOn() { return PA.input.state.mic.status === 'on'; }
+    function paintMic() {
+      var box = $('#tmic'); if (!box) return;
+      var s = PA.input.state.mic;
+      root.classList.toggle('t-nomic', s.status !== 'on');
+      if (s.status === 'on') { box.innerHTML = ''; lastPaint.note = null; return; }
+      var blocked = s.status === 'denied' || s.status === 'unsupported';
+      var h = '<div class="tmicbox' + (blocked ? ' blocked' : '') + '">';
+      if (blocked) {
+        h += '<p><b>The microphone is blocked.</b> ' + ui.esc(s.message || '') + '</p>' +
+          '<ul class="small"><li>Chrome / Edge: click the icon left of the address bar, set Microphone to Allow, then reload.</li>' +
+          '<li>Safari on iPad / iPhone: tap “aA” in the address bar → Website Settings → Microphone → Allow.</li>' +
+          '<li>Make sure no other app is using the microphone.</li></ul>' +
+          '<p class="small muted">You can still tune by ear: tap a string to hear its note, then match it.</p>' +
+          '<div class="row"><button class="btn primary" data-micbtn>' + ui.icon('mic') + 'Try again</button></div>';
+        if (PA.input.inFrame()) h += '<div class="tdl"></div>';
+      } else if (s.status === 'asking') {
+        h += '<p class="tmicask">' + ui.icon('mic') + ' Allow the microphone when your browser asks…</p>';
+      } else {
+        h += '<button class="btn primary tmicbtn" data-micbtn>' + ui.icon('mic') + 'Turn on the microphone</button>' +
+          (compact ? '' : '<p class="small muted">The tuner listens to your guitar. Nothing is recorded or sent anywhere.</p>');
+      }
+      box.innerHTML = h + '</div>';
+      var b = box.querySelector('[data-micbtn]');
+      if (b) b.addEventListener('click', function () { ui.ensureMic(); });
+      var dl = box.querySelector('.tdl'); if (dl) { dl.innerHTML = ui.downloadHelpHTML(); ui.bindDownload(dl); }
+    }
+
+    /* ---- reference tone + lock ---- */
+    function playRef(s) {
+      var m = info[6 - s].midi;
+      PA.input.setDemoPlaying(true);
+      refPlaying = s; paintStatus();
+      PA.audio.noteOn(m, 0.85, 0, { dur: 1.8, key: 'tuner' });
+      clearTimeout(refTimer);
+      refTimer = setTimeout(function () { refPlaying = null; PA.input.setDemoPlaying(false); core.reset(); paintStatus(); }, 2300);
+    }
+    ui.$$('.tsbtn', root).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var s = +b.getAttribute('data-s');
+        if (core.mode === 'chromatic') setMode('guitar');
+        if (core.lock === s) { core.setLock(null); paintStrings(); return; }
+        core.setLock(s); paintStrings();
+        playRef(s);
+      });
+    });
+
+    function celebrate() {
+      celebrated = true;
+      PA.store.setSetting('tunerDone', PA.store.today());
+      if (opts.onDone) try { opts.onDone(); } catch (e) { console.error(e); }
+      var party = $('#tparty');
+      if (party) {
+        var bits = '';
+        for (var i = 0; i < 28; i++) bits += '<i style="left:' + (Math.random() * 100).toFixed(1) + '%;animation-delay:' + (Math.random() * 0.6).toFixed(2) + 's;background:' + ['var(--felt)', 'var(--ok)', 'var(--gold)', 'var(--hint)'][i % 4] + '"></i>';
+        party.innerHTML = '<div class="tparty" role="status"><div class="tconf" aria-hidden="true">' + bits + '</div>' +
+          '<div class="tpartyin">' + ui.icon('check', 30) + '<div><b>All six strings are in tune.</b><span>Your guitar is ready to play. Nice work!</span></div>' +
+          '<button class="btn" id="tagain">Tune again</button></div></div>';
+        party.querySelector('#tagain').addEventListener('click', function () { core.resetDone(); celebrated = false; party.innerHTML = ''; paintStrings(); });
+      } else {
+        var stEl = $('#tstat'); if (stEl) stEl.innerHTML = '<b class="tokc">All six strings are in tune!</b>';
+      }
+    }
+
+    /* ---- controls (full view) ---- */
+    function setMode(m) {
+      core.mode = m; core.setLock(null); core.reset();
+      root.classList.toggle('t-chromatic', m === 'chromatic');
+      var seg = $('#tmode'); if (seg) ui.$$('button', seg).forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-v') === m); });
+      paintStrings();
+    }
+    function setTuning(id) {
+      tuningId = id; info = tuningInfo(id);
+      core.setTuning(info.map(function (x) { return x.midi; })); core.setLock(null);
+      ui.$$('.tsbtn', root).forEach(function (b) {
+        var x = info[6 - +b.getAttribute('data-s')];
+        b.querySelector('b').textContent = x.name;
+        b.setAttribute('aria-label', 'String ' + x.s + ', ' + x.name + '. Tap to lock and hear it');
+      });
+      celebrated = false; var party = $('#tparty'); if (party) party.innerHTML = '';
+      lastPaint.note = null; paintStrings();
+    }
+    function setA4(v) {
+      a4 = clamp(Math.round(v), 430, 450);
+      PA.store.setSetting('tuning', a4);
+      var l = PA.input.micListener && PA.input.micListener(); if (l && l.setTuning) l.setTuning(a4);
+      core.setA4(a4);
+      var e = $('#ta4v'); if (e) e.textContent = a4 + ' Hz';
+    }
+    if (!compact) {
+      ui.$$('#tmode button', root).forEach(function (b) { b.addEventListener('click', function () { setMode(b.getAttribute('data-v')); }); });
+      $('#ttun').addEventListener('change', function (e) { PA.store.setSetting('tuningId', e.target.value); setTuning(e.target.value); });
+      $('#ta4m').addEventListener('click', function () { setA4(a4 - 1); });
+      $('#ta4p').addEventListener('click', function () { setA4(a4 + 1); });
+      $('#ta4v').textContent = a4 + ' Hz';
+      setMode(core.mode);
+    }
+
+    offs.push(PA.input.onPitch(onPitch));
+    offs.push(PA.input.onStatus(paintMic));
+    paintMic(); paintStrings();
+    raf = requestAnimationFrame(frame);
+
+    return {
+      core: core,
+      destroy: function () {
+        if (destroyed) return;
+        destroyed = true; cancelAnimationFrame(raf); clearTimeout(refTimer);
+        if (refPlaying) { refPlaying = null; PA.input.setDemoPlaying(false); }
+        offs.forEach(function (f) { f(); }); offs = [];
+        root.innerHTML = '';
+      },
+      reset: function () { core.resetDone(); core.reset(); celebrated = false; paintStrings(); },
+      allDone: function () { return core.allDone(); }
+    };
+  }
+
+  /* compact tuner for lessons: returns {destroy, reset, allDone} */
+  ui.tunerWidget = function (el, opts) {
+    opts = opts || {};
+    var o = {}; for (var k in opts) o[k] = opts[k];
+    o.compact = true;
+    if (!o.tolerance) o.tolerance = 5;
+    el.classList.add('tuner-embed');
+    return createTuner(el, o);
+  };
+  ui.TunerCore = TunerCore;
+
+  PA.views.tuner = {
+    render: function (el) {
+      ui.setTop('<h1>Tuner</h1>');
+      var last = PA.store.settings().tunerDone;
+      el.innerHTML = '<div id="tunerbox"></div>' +
+        '<details class="card ttips"><summary><b>How to tune</b>' + (last === PA.store.today() ? ' <span class="pill">Tuned today</span>' : '') + '</summary>' +
+        '<ol class="small"><li>Turn on the microphone and hold the guitar about an arm’s length from your device.</li>' +
+        '<li>Pluck one string at a time, firmly, and let it ring. Mute the other strings with your hand.</li>' +
+        '<li><b>Tighten</b> the string (raise the pitch) when the needle is left of centre, <b>loosen</b> it when it is right. Turn the peg slowly.</li>' +
+        '<li>Always finish by tuning <i>up</i> to the note: if you go too high, loosen a bit below and come back up. The string holds its tuning better.</li>' +
+        '<li>Each string gets a tick when it has stayed in tune (green, within ±3 cents) for half a second.</li></ol>' +
+        '<p class="small muted">Tap a string button to lock the tuner onto that string and hear its note. Low strings ring with strong overtones; the tuner always measures the note itself.</p></details>';
+      this.t = createTuner(el.querySelector('#tunerbox'), {});
+    },
+    leave: function () { if (this.t) this.t.destroy(); this.t = null; }
+  };
+})();
+
+</script>
+<script>/* ui-steps.js */
+/* Keystone Guitar — lesson step players. PA.steps[type](stepEl, step, api); api comes from the lesson player (ui-learn.js).
+   Every graded step works three ways: microphone (primary), tapping the on-screen fretboard / buttons, and for
+   chord / strum / changes a no-mic self-check ("I played it") so nobody is ever stuck. */
+(function () {
+  'use strict';
+  var PA = (window.PA = window.PA || {});
+  var ui = PA.ui;
+  var steps = (PA.steps = PA.steps || {});
+
+  function T() { return PA.theory; }
+  function G() { return PA.guitar; }
+  function rnd(n) { return Math.floor(Math.random() * n); }
+  function pick(a) { return a[rnd(a.length)]; }
+  function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = rnd(i + 1), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function pcOf(m) { return ((m % 12) + 12) % 12; }
+  function nn(m) { return T().midiToName(m).replace(/-?\d+$/, ''); }
+  function stdTuning() { return G().tuning('standard'); }
+  var ORD = { 1: '1st', 2: '2nd', 3: '3rd', 4: '4th', 5: '5th', 6: '6th' };
+  function sName(s) { return G().stringName(s, 'standard'); }
+  function stringLabel(s) { return 'string ' + s + ' (' + (s === 6 ? 'low E' : s === 1 ? 'high e' : sName(s)) + ')'; }
+  function where(p) { return stringLabel(p.s) + (p.f === 0 ? ', open' : ', fret ' + p.f); }
+  function btn(label, cls, icon, attrs) { return '<button class="btn ' + (cls || '') + '"' + (attrs || '') + '>' + (icon ? ui.icon(icon) : '') + '<span>' + ui.esc(label) + '</span></button>'; }
+  function setBtn(b, label, icon) { b.innerHTML = (icon ? ui.icon(icon) : '') + '<span>' + ui.esc(label) + '</span>'; }
+  function micOn() { return PA.input.state.mic.status === 'on'; }
+  function settings() { return PA.store.settings(); }
+  steps.GRADED = { play: 1, chord: 1, changes: 1, strum: 1, rhythm: 1, find: 1, fretNote: 1, scale: 1, tune: 1, quiz: 1, ear: 1, song: 1 };
+
+  /* ---------------------------------------------------------------- shared pieces */
+
+  /* the app is about to make sound for ms: keep the mic from grading the speaker */
+  var demoTimer = null, demoUntil = 0;
+  function demoFor(ms) {
+    var until = Date.now() + ms;
+    if (until > demoUntil) demoUntil = until;
+    PA.input.setDemoPlaying(true);
+    clearTimeout(demoTimer);
+    demoTimer = setTimeout(function () { demoUntil = 0; PA.input.setDemoPlaying(false); }, Math.max(0, demoUntil - Date.now()));
+  }
+  function demoEnd() { clearTimeout(demoTimer); demoUntil = 0; PA.input.setDemoPlaying(false); }
+  steps.demoFor = demoFor;
+
+  /* fretboard sized so strings stay tappable on phones (taller drawing when the board is narrow) */
+  function fbHeight(w) { var sc = Math.max(0.2, (w || 800) / 1000); return Math.round(Math.max(210, Math.min(520, 44 + 5 * 34 / sc))); }
+  function makeFretboard(host, api, opts) {
+    var wrap = document.createElement('div'); wrap.className = 'lfb';
+    host.appendChild(wrap);
+    opts = opts || {};
+    var w = wrap.clientWidth || host.clientWidth || 800;
+    opts.height = fbHeight(w);
+    if (opts.tuning === undefined) opts.tuning = 'standard';
+    var fb = new PA.Fretboard(wrap, opts);
+    if (window.ResizeObserver) {
+      var ro = new ResizeObserver(function () {
+        var nw = wrap.clientWidth; if (!nw || Math.abs(nw - w) < 30) return;
+        w = nw; var h = fbHeight(nw); if (Math.abs(h - fb.o.height) < 8) return;
+        fb.o.height = h; fb.render(); fb.paint();
+      });
+      ro.observe(wrap);
+      api.cleanup(function () { ro.disconnect(); });
+    }
+    return fb;
+  }
+  steps.makeFretboard = makeFretboard;
+
+  /* "Turn on mic" button / listening meter */
+  function micBar(api, host, hint) {
+    var box = document.createElement('div'); box.className = 'lsmic';
+    host.appendChild(box);
+    function paint() {
+      var st = PA.input.state.mic.status;
+      if (st === 'on') box.innerHTML = '<span class="listen" title="The app is listening to your guitar"><span class="ldot"></span>Listening<span class="meter"><i></i></span></span>';
+      else box.innerHTML = '<button class="btn lsmicbtn">' + ui.icon('mic') + '<span>' + (st === 'asking' ? 'Waiting for permission…' : 'Turn on mic') + '</span></button>' +
+        (hint ? '<span class="small muted lsmichint">' + ui.esc(hint) + '</span>' : '');
+      var b = box.querySelector('button');
+      if (b) b.addEventListener('click', function () { ui.ensureMic(); });
+    }
+    paint();
+    api.onStatus(paint);
+    api.onLevel(function (rms) { var m = box.querySelector('.meter i'); if (m) m.style.width = Math.min(100, rms * 300) + '%'; });
+    return box;
+  }
+  steps.micBar = micBar;
+
+  /* no-mic fallback: mark it yourself (counts as a self-check: at most 2 stars for the lesson) */
+  function selfCheck(api, host, label, onClick) {
+    var row = ui.el('<div class="lself"><span class="small muted">No microphone?</span>' + btn(label || 'I played it', 'lselfbtn', 'check') + '</div>');
+    host.appendChild(row);
+    row.querySelector('button').addEventListener('click', function () {
+      if (onClick && onClick() === false) return;
+      api.done(0.75, { self: true });
+      api.setFeedback('Marked as played. Turn on the mic and the app can check you for three stars.', 'info');
+    });
+    return row;
+  }
+
+  /* group parsed tab notes into sound events */
+  function noteEvents(notes) {
+    var map = {}, out = [];
+    notes.forEach(function (n) {
+      var k = Math.round(n.t * 1000);
+      var ev = map[k];
+      if (!ev) { ev = map[k] = { t: n.t, d: n.d, notes: [] }; out.push(ev); }
+      ev.d = Math.min(ev.d, n.d);
+      ev.notes.push({ midi: n.dead ? null : n.midi, s: n.s });
+    });
+    out.sort(function (a, b) { return a.t - b.t; });
+    return out;
+  }
+  /* play events with the mic muted; cursor callback per animation frame (beat) */
+  function playDemo(api, events, bpm, o) {
+    o = o || {};
+    PA.input.setDemoPlaying(true);
+    var raf = 0, stopped = false;
+    var ctl = PA.audio.playEvents(events, bpm, {
+      totalBeats: o.totalBeats,
+      onEvent: o.onEvent,
+      onEnd: function () { stop(true); }
+    });
+    function frame() {
+      if (stopped) return;
+      if (o.onBeat && ctl.startTime !== undefined) o.onBeat((PA.audio.now() - ctl.startTime) / ctl.spb);
+      raf = requestAnimationFrame(frame);
+    }
+    if (o.onBeat) raf = requestAnimationFrame(frame);
+    function stop(natural) {
+      if (stopped) return; stopped = true;
+      cancelAnimationFrame(raf);
+      if (!natural) ctl.stop();
+      demoEnd();
+      if (o.onEnd) o.onEnd(!!natural);
+    }
+    api.cleanup(function () { stop(false); });
+    return { stop: function () { stop(false); }, running: function () { return !stopped; } };
+  }
+  steps.playDemo = playDemo;
+
+  function voicing(sym, pick2) {
+    var v = ui.voicingFor(sym, pick2);
+    if (!v) return null;
+    if (!v.midis) v.midis = ui.midisOf(v.frets);
+    return v;
+  }
+  /* expected notes of a voicing, low string first, with the string number */
+  function voicingTargets(v) {
+    var tun = stdTuning(), out = [];
+    v.frets.forEach(function (f, i) { if (f >= 0) out.push({ s: 6 - i, f: f, midi: tun[i] + f }); });
+    return out;
+  }
+  function strumVoicing(v, dir, dur) {
+    PA.audio.strum(ui.voicingNotes(v), { dir: dir || 'D', dur: dur || 2.2 });
+  }
+  function hearChord(v) { demoFor(2600); strumVoicing(v, 'D', 2.2); }
+
+  /* mic chord check: calls cb(result) once per new strum (after the analysis window is complete) */
+  function ChordListener(api, getExpected, cb) {
+    var baseline = keyOf(PA.input.chordState(getExpected() || []));
+    var lastKey = baseline, paused = false;
+    function keyOf(r) { return r ? (r.strumT !== null && r.strumT !== undefined ? r.strumT : null) : null; }
+    api.interval(function () {
+      if (paused) return;
+      var exp = getExpected(); if (!exp || !exp.length) return;
+      var r = PA.input.chordState(exp);
+      if (!r || r.muted || !r.ready) return;
+      var k = keyOf(r);
+      if (k === null || k === lastKey) return;
+      lastKey = k;
+      cb(r);
+    }, 70);
+    return {
+      rebase: function () { var r = PA.input.chordState(getExpected() || []); lastKey = keyOf(r); },
+      pause: function (b) { paused = !!b; if (!b) this.rebase(); }
+    };
+  }
+  steps.ChordListener = ChordListener;
+
+  /* per-string status for the diagram and the .stringfb row */
+  function stringStatus(targets, r) {
+    var st = {};
+    targets.forEach(function (t, i) { st[t.s] = r.present[i] === false ? 'bad' : 'ok'; });
+    return st;
+  }
+  function stringRow(v, st) {
+    var h = '';
+    for (var s = 6; s >= 1; s--) {
+      var f = v.frets[6 - s];
+      var cls = f < 0 ? 'mute' : st && st[s] ? st[s] : '';
+      var mark = f < 0 ? '×' : cls === 'ok' ? '✓' : cls === 'bad' ? '✗' : '';
+      h += '<span class="' + cls + '" title="' + ui.esc(stringLabel(s)) + '"><b>' + sName(s) + '</b>' + (mark ? ' ' + mark : '') + '</span>';
+    }
+    return h;
+  }
+  function chordFeedback(targets, r) {
+    var miss = [];
+    targets.forEach(function (t, i) { if (r.present[i] === false) miss.push(t); });
+    var msg = '';
+    if (miss.length) {
+      msg = miss.length > 2 ? 'Several strings did not ring. Strum all the strings that have a dot or an open circle.'
+        : miss.map(function (t) { return stringLabel(t.s); }).join(' and ') + (miss.length > 1 ? ' did' : ' did') + ' not ring clearly. ' +
+        (miss.some(function (t) { return t.f > 0; }) ? 'Press right behind the fret on your fingertip.' : 'Keep your fingers off the open string.');
+    }
+    if (r.extra && r.extra.length) msg += (msg ? ' ' : '') + 'I also heard ' + r.extra.map(function (pc) { return T().pcName(pc); }).join(', ') + ' – check for a wrong fret or a string that should be muted.';
+    return msg || 'Not quite. Strum again and let it ring.';
+  }
+
+  /* tap a chord shape on the fretboard: every played string at its fret */
+  function ChordTapper(api, fb, getTargets, onComplete, onWrong) {
+    var tapped = {}, wrong = 0;
+    function paint(extraCls) {
+      var tg = getTargets(); if (!tg) return;
+      var v = tg.v, marks = PA.Fretboard.voicingMarks(v, 'chord', true);
+      marks.forEach(function (m) { if (typeof m.f === 'number' && tapped[m.s]) m.cls = 'good'; });
+      fb.set(marks);
+    }
+    api.onInput(function (e) {
+      if (e.type !== 'on' || e.source !== 'screen' || !e.pos) return;
+      var tg = getTargets(); if (!tg) return;
+      var p = e.pos, f = tg.v.frets[6 - p.s];
+      if (f === p.f && f >= 0) {
+        tapped[p.s] = 1; paint();
+        var need = tg.v.frets.filter(function (x) { return x >= 0; }).length;
+        if (Object.keys(tapped).length >= need) { var w = wrong; tapped = {}; wrong = 0; onComplete(w); paint(); }
+        else api.setFeedback('Good. ' + (need - Object.keys(tapped).length) + ' more string' + (need - Object.keys(tapped).length > 1 ? 's' : '') + ' to place.', 'info');
+      } else {
+        wrong++;
+        fb.flash(p.s, p.f, 'bad', 400);
+        api.setFeedback(f < 0 ? stringLabel(p.s) + ' is not played in this chord (×).' : stringLabel(p.s) + (f === 0 ? ' is played open.' : ' needs fret ' + f + '.'), 'bad');
+        if (onWrong) onWrong();
+      }
+    });
+    return { reset: function () { tapped = {}; wrong = 0; paint(); }, paint: paint };
+  }
+
+  /* a TabView inside a framed box */
+  function tabBox(host, score, opts) {
+    var box = document.createElement('div'); box.className = 'lstab';
+    host.appendChild(box);
+    var tv = new PA.TabView(box, score, Object.assign({ ppb: 58, names: !!settings().tabNames }, opts || {}));
+    return tv;
+  }
+  function tabScore(tab, ts, chords) {
+    var tun = stdTuning();
+    var p = G().parseTab(tab, tun);
+    var lane = chords ? G().parseChordLane(chords) : [];
+    return { notes: p.notes, totalBeats: Math.max(p.totalBeats, lane.length ? G().laneBeats(lane) : 0), timeSig: ts || [4, 4], tuning: tun, chords: lane, strums: [] };
+  }
+  function marksFor(notes, cls, labelFn) {
+    return notes.map(function (n) { return { s: n.s, f: n.dead ? 'x' : n.f, cls: cls, label: labelFn ? labelFn(n) : undefined }; });
+  }
+  function rangeFor(notes, minSpan) {
+    var r = PA.Fretboard.rangeFor(notes.filter(function (n) { return !n.dead; }).map(function (n) { return { s: n.s, f: n.f }; }), minSpan || 5);
+    return r;
+  }
+  function tempoPill(bpm, ts) { return '<span class="pill lstempo" title="Tempo">♩ = ' + (bpm || 80) + (ts && (ts[0] !== 4 || ts[1] !== 4) ? ' · ' + ts[0] + '/' + ts[1] : '') + '</span>'; }
+
+  /* ---------------------------------------------------------------- read */
+  steps.read = function (el, s, api) {
+    if (s.html) { var d = document.createElement('div'); d.className = 'steptext'; d.innerHTML = ui.safeHTML(s.html, true); el.appendChild(d); }
+    if (s.chord || s.voicing) {
+      var v = s.voicing ? voicing(s.chord || '', s.voicing) : voicing(s.chord);
+      if (v) {
+        var box = ui.el('<div class="lreadchord"><div class="lcdwrap">' + ui.chordDiagram(v, { title: s.chord || '', names: true, size: 150 }) + '</div>' +
+          '<div class="grid"><div><div class="bigchord">' + ui.esc(s.chord || '') + '</div>' + (s.chord ? '<div class="muted">' + ui.esc(PA.chordlib.name(s.chord) || '') + '</div>' : '') + '</div>' +
+          '<div class="row">' + btn('Hear it', '', 'speaker') + '</div></div></div>');
+        el.appendChild(box);
+        box.querySelector('button').addEventListener('click', function () { hearChord(v); });
+      }
+    }
+    if (s.fretboard) {
+      var f = s.fretboard;
+      var fb = makeFretboard(el, api, { from: f.from || 0, to: f.to === undefined ? 12 : f.to, input: false });
+      fb.set((f.marks || []).map(function (m) { return { s: m.s, f: m.f, cls: m.cls || (m.label === 'R' ? 'root' : 'hint'), label: m.label === '' ? undefined : m.label }; }));
+    }
+    if (s.tab) {
+      var sc = tabScore(s.tab, s.timeSig);
+      var tv = tabBox(el, sc, { follow: false });
+      var row = ui.el('<div class="row">' + btn('Hear it', '', 'speaker') + '</div>');
+      el.appendChild(row);
+      var cur = null;
+      row.querySelector('button').addEventListener('click', function () {
+        if (cur && cur.running()) { cur.stop(); return; }
+        setBtn(row.querySelector('button'), 'Stop', 'stop');
+        cur = playDemo(api, noteEvents(sc.notes), s.bpm || 80, { totalBeats: sc.totalBeats, onBeat: function (b) { tv.setCursor(Math.min(b, sc.totalBeats)); },
+          onEnd: function () { setBtn(row.querySelector('button'), 'Hear it', 'speaker'); tv.setCursor(0); } });
+      });
+    }
+    api.done(null, { quiet: true });
+  };
+
+  /* ---------------------------------------------------------------- listen */
+  steps.listen = function (el, s, api) {
+    var ts = s.timeSig || [4, 4], bpm = s.bpm || 80;
+    var sc = tabScore(s.tab || '', ts, s.chords);
+    var events = [];
+    if (s.tab) events = noteEvents(sc.notes);
+    if (s.chords && s.strum && !s.tab) {
+      sc.strums = G().strumEvents(sc.chords, s.strum, ts);
+      sc.strums.forEach(function (st, i) {
+        var v = voicing(st.symbol, st.voicing);
+        var nx = sc.strums[i + 1], d = nx ? nx.t - st.t : 1;
+        if (v) events.push({ t: st.t, d: d, notes: ui.voicingNotes(v), strum: st.dir, mute: st.mute, sym: st.symbol, v: v });
+      });
+    } else if (s.chords && !s.tab) {
+      sc.chords.forEach(function (c) { var v = c.symbol && voicing(c.symbol, c.voicing); if (v) events.push({ t: c.t, d: c.d, notes: ui.voicingNotes(v), strum: 'D', sym: c.symbol, v: v }); });
+    }
+    var top = ui.el('<div class="row lsctl">' + btn('Play', 'primary', 'playtri') + tempoPill(bpm, ts) + '</div>');
+    el.appendChild(top);
+    var tv = tabBox(el, sc, {});
+    var allNotes = sc.notes.slice();
+    var firstV = events.length && events[0].v;
+    var range = firstV ? PA.Fretboard.rangeFor(PA.Fretboard.voicingMarks(firstV), 4) : rangeFor(allNotes, 4);
+    var fb = makeFretboard(el, api, { from: range.from, to: range.to, input: false });
+    if (firstV) fb.set(PA.Fretboard.voicingMarks(firstV, 'chord'));
+    var cur = null, b = top.querySelector('button');
+    function idle() { setBtn(b, 'Play again', 'playtri'); tv.setCursor(0); if (firstV) fb.set(PA.Fretboard.voicingMarks(firstV, 'chord')); else fb.set([]); }
+    b.addEventListener('click', function () {
+      if (cur && cur.running()) { cur.stop(); return; }
+      setBtn(b, 'Stop', 'stop');
+      tv.clearMarks();
+      cur = playDemo(api, events, bpm, {
+        totalBeats: sc.totalBeats,
+        onBeat: function (bt) { tv.setCursor(Math.max(0, Math.min(bt, sc.totalBeats))); },
+        onEvent: function (ev, i, on) {
+          if (ev.v) { if (on) fb.set(PA.Fretboard.voicingMarks(ev.v, 'demo')); return; }
+          ev.notes.forEach(function (n) { if (n.midi !== null && on) fb.flash(n.s, n.midi - stdTuning()[6 - n.s], 'demo', Math.max(150, ev.d * 60000 / bpm * 0.9)); });
+          if (on) { var gi = tv.groupAt(ev.t - 1e-4); tv.markGroup(gi, 'play'); if (gi > 0) tv.markGroup(gi - 1, ''); }
+        },
+        onEnd: function () { tv.clearMarks(); idle(); }
+      });
+    });
+    api.done(null, { quiet: true });
+  };
+
+  /* ---------------------------------------------------------------- play (wait mode) */
+  function noteMatches(n, midi, src) {
+    if (n.midi === null || n.midi === undefined) return false;
+    if (PA.input.matches(n.midi, midi, src)) return true;
+    if (n.bend && PA.input.matches(n.midi + n.bend, midi, src)) return true;
+    if (n.release && PA.input.matches(n.midi + 2, midi, src)) return true;
+    return false;
+  }
+  /* WaitSeq: groups [{t, notes:[{s,f,midi,...}], refs:[tab group index]}]; o: {tv, fb, onFinish(acc), label(n)} */
+  function WaitSeq(api, groups, o) {
+    var gi = 0, hit = {}, correct = 0, wrong = 0, finished = false, paused = false, lastWrong = 0, wrongStreak = 0, shownAt = 0;
+    var fb = o.fb, tv = o.tv;
+    function live(g) { return g.notes.filter(function (n) { return !n.dead; }); }
+    function label(n) { return o.label ? o.label(n) : (n.finger ? (n.finger === 5 ? 'T' : String(n.finger)) : nn(n.midi)); }
+    function show() {
+      if (gi >= groups.length) return;
+      var g = groups[gi], nx = groups[gi + 1];
+      var marks = o.base ? o.base().slice() : [];
+      if (nx) live(nx).forEach(function (n) { if (!g.notes.some(function (m) { return m.s === n.s && m.f === n.f; })) marks.push({ s: n.s, f: n.f, cls: 'ghost', label: label(n) }); });
+      g.notes.forEach(function (n, k) { marks.push({ s: n.s, f: n.dead ? 'x' : n.f, cls: hit[k] ? 'good' : 'cur', label: label(n) }); });
+      fb.set(marks);
+      fb.el.setAttribute('data-expect', g.notes.filter(function (n, k) { return !hit[k] && !n.dead; }).map(function (n) { return n.midi; }).join(','));
+      if (tv) { (g.refs || []).forEach(function (r) { tv.markGroup(r, 'cur'); }); tv.setCursor(g.t); }
+      shownAt = Date.now();
+      if (cl) cl.rebase();
+      if (o.onShow) o.onShow(g, gi);
+    }
+    function advance() {
+      var g = groups[gi];
+      if (tv) (g.refs || []).forEach(function (r) { tv.markGroup(r, 'good'); });
+      gi++; hit = {}; wrongStreak = 0;
+      if (gi >= groups.length) {
+        finished = true;
+        fb.el.setAttribute('data-expect', '');
+        fb.set(o.base ? o.base() : []);
+        if (tv) tv.setCursor(groups[groups.length - 1].t + (groups[groups.length - 1].d || 1));
+        var acc = correct / Math.max(1, correct + wrong);
+        if (o.onFinish) o.onFinish(acc, correct, wrong);
+        return;
+      }
+      show();
+    }
+    function expectText(g) {
+      return live(g).filter(function (n, k) { return !hit[g.notes.indexOf(n)]; }).map(function (n) { return nn(n.midi) + ' (' + (n.f === 0 ? 'open ' + sName(n.s) : sName(n.s) + ' string, fret ' + n.f) + ')'; }).join(' + ');
+    }
+    api.onInput(function (e) {
+      if (e.type !== 'on' || finished || paused) return;
+      var g = groups[gi], target = -1;
+      if (!live(g).length) { advance(); return; }   // only dead notes: any sound will do
+      // screen taps: prefer the exact spot, else the same pitch
+      g.notes.forEach(function (n, k) {
+        if (target >= 0 || hit[k] || n.dead) return;
+        if (e.pos && e.source === 'screen' && n.s === e.pos.s && n.f === e.pos.f) target = k;
+      });
+      if (target < 0) g.notes.forEach(function (n, k) { if (target < 0 && !hit[k] && noteMatches(n, e.midi, e.source)) target = k; });
+      if (target >= 0) {
+        hit[target] = 1; correct++; wrongStreak = 0;
+        var n = g.notes[target];
+        fb.flash(n.s, n.f, 'good', 250);
+        if (live(g).every(function (m) { return hit[g.notes.indexOf(m)]; })) { api.setFeedback('', ''); advance(); }
+        else { show(); api.setFeedback('Good. Now ' + expectText(g) + '.', 'info'); }
+        return;
+      }
+      // the mic still hears notes that are ringing: the previous group, notes already hit in this group
+      if (e.source === 'mic') {
+        var prev = groups[gi - 1];
+        var ringing = (prev ? live(prev) : []).concat(g.notes.filter(function (m, k) { return hit[k]; }));
+        if (ringing.some(function (m) { return noteMatches(m, e.midi, 'mic'); })) return;
+        if (Date.now() - shownAt < 150) return;
+        if (Date.now() - lastWrong < 400) return;
+      }
+      lastWrong = Date.now();
+      wrong++; wrongStreak++;
+      if (e.pos) fb.flash(e.pos.s, e.pos.f, 'bad', 350);
+      api.setFeedback((wrongStreak >= 2 ? 'Look at the blue dot: ' : 'That was ' + nn(e.midi) + '. Play ') + expectText(g) + '.', 'bad');
+    });
+    // chords and double stops through the mic: the chord check is more reliable than single note events
+    var cl = ChordListener(api, function () {
+      if (finished || paused) return null;
+      var g = groups[gi]; var l = live(g);
+      return l.length >= 2 ? l.map(function (n) { return n.midi; }) : null;
+    }, function (r) {
+      var g = groups[gi];
+      if (r.ok) { correct += live(g).length; advance(); api.setFeedback('Clean!', 'ok'); }
+      else {
+        var miss = []; live(g).forEach(function (n, i) { if (r.present[i] === false && !hit[g.notes.indexOf(n)]) miss.push(n); });
+        if (miss.length) api.setFeedback('Missing: ' + miss.map(function (n) { return nn(n.midi) + ' on the ' + sName(n.s) + ' string'; }).join(', ') + '.', 'bad');
+      }
+    });
+    show();
+    return {
+      reset: function () { gi = 0; hit = {}; correct = 0; wrong = 0; finished = false; if (tv) tv.clearMarks(); show(); },
+      pause: function (b) { paused = !!b; cl.pause(b); if (!b && !finished) show(); },
+      finished: function () { return finished; },
+      index: function () { return gi; }
+    };
+  }
+  steps.WaitSeq = WaitSeq;
+
+  steps.play = function (el, s, api) {
+    var ts = s.timeSig || [4, 4], bpm = s.bpm || 80;
+    var sc = tabScore(s.tab, ts);
+    var top = ui.el('<div class="row lsctl">' + btn('Listen', '', 'speaker') + btn('Start over', '', 'restart') + tempoPill(bpm, ts) + '<span class="grow"></span></div>');
+    el.appendChild(top);
+    micBar(api, top, 'or tap the fretboard');
+    var tv = tabBox(el, sc, {});
+    var r = rangeFor(sc.notes, 4);
+    var fb = makeFretboard(el, api, { from: r.from, to: r.to, labels: 'names' });
+    var groups = tv.groups.map(function (g, i) { return { t: g.t, d: g.d, notes: g.idx.map(function (k) { return sc.notes[k]; }), refs: [i] }; });
+    var seq = WaitSeq(api, groups, {
+      tv: tv, fb: fb,
+      onFinish: function (acc, c, w) {
+        api.done(acc);
+        api.setFeedback(acc >= 0.9 ? 'Well played! ' + c + ' of ' + (c + w) + ' notes clean.' : 'Done. ' + c + ' right, ' + w + ' wrong. Press Start over to try again.', acc >= 0.7 ? 'ok' : 'bad');
+      }
+    });
+    var cur = null, lb = top.querySelector('button');
+    lb.addEventListener('click', function () {
+      if (cur && cur.running()) { cur.stop(); return; }
+      seq.pause(true); setBtn(lb, 'Stop', 'stop');
+      cur = playDemo(api, noteEvents(sc.notes), bpm, {
+        totalBeats: sc.totalBeats,
+        onBeat: function (b) { tv.setCursor(Math.max(0, Math.min(b, sc.totalBeats))); },
+        onEvent: function (ev, i, on) { if (on) ev.notes.forEach(function (n) { if (n.midi !== null) fb.flash(n.s, n.midi - stdTuning()[6 - n.s], 'demo', Math.max(150, ev.d * 60000 / bpm * 0.9)); }); },
+        onEnd: function () { setBtn(lb, 'Listen', 'speaker'); seq.pause(false); }
+      });
+    });
+    top.querySelectorAll('button')[1].addEventListener('click', function () { if (cur) cur.stop(); seq.reset(); api.setFeedback('', ''); });
+    api.setFeedback(groups.length && groups[0].notes.length > 1 ? 'Play the blue notes together. The tab waits for you.' : 'Play the blue note. The tab waits for you.', 'info');
+  };
+
+  /* ---------------------------------------------------------------- chord */
+  steps.chord = function (el, s, api) {
+    var v = voicing(s.chord, s.voicing);
+    if (!v) { el.appendChild(ui.el('<p class="muted">Unknown chord ' + ui.esc(s.chord) + '</p>')); api.done(null); return; }
+    var targets = voicingTargets(v), midis = targets.map(function (t) { return t.midi; });
+    var need = api.level >= 4 ? 2 : 1, good = 0, fails = 0, passed = false;
+    var box = ui.el('<div class="lchord"><div class="lcdwrap" role="button" tabindex="0" aria-label="Hear the chord"></div>' +
+      '<div class="lchordinfo"><div><div class="bigchord">' + ui.esc(s.chord) + '</div><div class="muted">' + ui.esc(PA.chordlib.name(s.chord) || '') + '</div></div>' +
+      '<div class="stringfb" aria-label="Strings"></div>' +
+      '<div class="tally"><span>Clean strums: <b class="lgood">0</b> / ' + need + '</span></div>' +
+      '<div class="row lsctl">' + btn('Hear it', '', 'speaker') + '</div></div></div>');
+    el.appendChild(box);
+    micBar(api, box.querySelector('.lsctl'));
+    var diag = box.querySelector('.lcdwrap'), sfb = box.querySelector('.stringfb');
+    function paint(st) {
+      diag.innerHTML = ui.chordDiagram(v, { title: s.chord, names: true, status: st || [], size: 170 });
+      sfb.innerHTML = stringRow(v, st);
+    }
+    paint();
+    var r = PA.Fretboard.rangeFor(PA.Fretboard.voicingMarks(v), 5);
+    var fb = makeFretboard(el, api, { from: r.from, to: r.to });
+    var tapHelp = ui.el('<p class="small muted ltaphelp">Tap each dot on the fretboard, open strings too, to build the shape.</p>');
+    el.appendChild(tapHelp);
+    function pass(acc, how) {
+      if (passed) return;
+      passed = true;
+      api.done(acc);
+      api.setFeedback(how, 'ok');
+    }
+    var tapper = ChordTapper(api, fb, function () { return { v: v }; }, function (w) {
+      if (passed) { api.setFeedback('That is the ' + s.chord + ' shape.', 'ok'); return; }
+      pass(Math.max(0.5, 1 - w * 0.1), 'That is the ' + s.chord + ' shape! Now strum it on your guitar.');
+    });
+    tapper.paint();
+    function hear() { hearChord(v); }
+    diag.addEventListener('click', hear);
+    diag.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); hear(); } });
+    box.querySelector('.lsctl .btn').addEventListener('click', hear);
+    ChordListener(api, function () { return midis; }, function (res) {
+      var st = stringStatus(targets, res);
+      paint(st);
+      if (res.ok) {
+        good++; box.querySelector('.lgood').textContent = good;
+        if (good >= need) pass(Math.max(0.5, 1 - fails * 0.1), 'Clean ' + s.chord + '! Every string rang.');
+        else api.setFeedback('Clean! Once more: lift your hand, then place it and strum again.', 'ok');
+      } else {
+        fails++;
+        api.setFeedback(chordFeedback(targets, res), 'bad');
+      }
+    });
+    selfCheck(api, el, 'I played it', function () { if (passed) return false; });
+    api.setFeedback(micOn() ? 'Place your fingers, then strum all the strings.' : 'Turn on the mic and strum, or tap the shape on the fretboard.', 'info');
+  };
+
+  /* ---------------------------------------------------------------- changes */
+  steps.changes = function (el, s, api) {
+    var seq = (s.sequence || []).slice(), rounds = s.rounds || 2, beatsEach = s.beatsEach || 4, bpm = s.bpm || 60;
+    var vs = {};
+    seq.forEach(function (c) { vs[c] = voicing(c, s.voicings && s.voicings[c]); });
+    var total = seq.length * rounds;
+    var k = 0, clean = 0, fails = 0, selfUsed = false, finished = false, mode = 'pace';
+    var box = ui.el('<div class="lchg">' +
+      '<div class="seg lchgmode" role="group" aria-label="Mode"><button data-v="pace" class="on">At your pace</button><button data-v="click">With the click · ' + bpm + '</button></div>' +
+      '<div class="lchgrow"><div class="lchgnow"><div class="lcdwrap"></div><div class="bigchord lnow"></div></div>' +
+      '<div class="lchgnext"><span class="small muted">Next</span><div class="lcdwrap lsmall"></div><div class="nextchord lnext"></div></div>' +
+      '<div class="lchgside"><div class="tally"><span>Changes <b class="lk">0</b> / ' + total + '</span></div><div class="ldots"></div>' +
+      '<div class="row lsctl">' + btn('Hear it', '', 'speaker') + '</div><div class="lclick" hidden>' + btn('Start', 'primary', 'playtri') + '<span class="lbeat small muted"></span></div></div></div></div>');
+    el.appendChild(box);
+    micBar(api, box.querySelector('.lsctl'));
+    var fb = makeFretboard(el, api, { from: 0, to: 5 });
+    var tapHelp = ui.el('<p class="small muted ltaphelp">No mic: tap each chord\'s dots on the fretboard, or press “Changed”.</p>');
+    el.appendChild(tapHelp);
+    var selfRow = ui.el('<div class="lself"><span class="small muted">No microphone?</span>' + btn('Changed', 'lselfbtn', 'check') + '</div>');
+    el.appendChild(selfRow);
+    function cur() { return seq[k % seq.length]; }
+    function nxt() { return seq[(k + 1) % seq.length]; }
+    var allMarks = []; seq.forEach(function (c) { if (vs[c]) allMarks = allMarks.concat(PA.Fretboard.voicingMarks(vs[c])); });
+    var rg = PA.Fretboard.rangeFor(allMarks, 5); fb.setRange(rg.from, rg.to);
+    function paint() {
+      var c = cur(), n = nxt();
+      box.querySelector('.lchgnow .lcdwrap').innerHTML = vs[c] ? ui.chordDiagram(vs[c], { size: 150, names: true }) : '';
+      box.querySelector('.lnow').textContent = c;
+      var showNext = k + 1 < total;
+      box.querySelector('.lchgnext').style.visibility = showNext ? 'visible' : 'hidden';
+      box.querySelector('.lchgnext .lcdwrap').innerHTML = vs[n] ? ui.chordDiagram(vs[n], { size: 92 }) : '';
+      box.querySelector('.lnext').textContent = n;
+      box.querySelector('.lk').textContent = Math.min(k, total);
+      var dots = ''; for (var i = 0; i < total; i++) dots += '<i class="' + (i < k ? 'ok' : i === k ? 'on' : '') + '"></i>';
+      box.querySelector('.ldots').innerHTML = dots;
+      tapper.paint();
+    }
+    var tapper = ChordTapper(api, fb, function () { return finished ? null : { v: vs[cur()] }; }, function (w) {
+      if (mode !== 'pace') return;
+      if (w) fails += w * 0.5;
+      clean++; step(true);
+    });
+    function step(evidence) {
+      k++;
+      if (k >= total) { finish(); return; }
+      paint();
+      api.setFeedback((evidence ? 'Good! ' : '') + 'Now ' + cur() + '.', evidence ? 'ok' : 'info');
+    }
+    function finish() {
+      finished = true; paint(); fb.set([]);
+      var acc = clean ? clean / (clean + fails) : 0;
+      if (clean && !selfUsed) { api.done(Math.max(0.4, acc)); api.setFeedback('All ' + total + ' changes done! ' + (fails ? Math.round(fails) + ' strum' + (fails >= 2 ? 's' : '') + ' needed another try.' : 'Every one clean.'), 'ok'); }
+      else if (clean && selfUsed) { api.done(0.75, { self: true }); api.setFeedback('All ' + total + ' changes done.', 'ok'); }
+      else { api.done(0.75, { self: true }); api.setFeedback('All ' + total + ' changes done. Turn on the mic so the app can check them.', 'ok'); }
+    }
+    function restart() { k = 0; clean = 0; fails = 0; selfUsed = false; finished = false; paint(); }
+    // mic: wait mode
+    var cl = ChordListener(api, function () { return finished || mode !== 'pace' || !vs[cur()] ? null : vs[cur()].midis; }, function (res) {
+      if (res.ok) { clean++; step(true); }
+      else { fails++; api.setFeedback(cur() + ': ' + chordFeedback(voicingTargets(vs[cur()]), res), 'bad'); }
+    });
+    selfRow.querySelector('button').addEventListener('click', function () {
+      if (finished) { restart(); return; }
+      if (mode === 'click') return;
+      selfUsed = true; step(false);
+    });
+    box.querySelector('.lsctl .btn').addEventListener('click', function () {
+      var evs = seq.map(function (c, i) { return { t: i * 2, d: 2, notes: ui.voicingNotes(vs[c]), strum: 'D' }; });
+      playDemo(api, evs, 80, { totalBeats: seq.length * 2 });
+    });
+    // timed rounds with the click
+    var metro = null, timed = null;
+    function stopTimed() { if (metro) metro.stop(); metro = null; timed = null; setBtn(box.querySelector('.lclick .btn'), 'Start', 'playtri'); box.querySelector('.lbeat').textContent = ''; }
+    api.cleanup(stopTimed);
+    box.querySelector('.lclick .btn').addEventListener('click', function () {
+      if (timed) { stopTimed(); restart(); return; }
+      restart();
+      PA.audio.ensure();
+      var countIn = 4, hits = 0, results = [];
+      timed = { got: false };
+      var my = timed;
+      setBtn(box.querySelector('.lclick .btn'), 'Stop', 'stop');
+      metro = new PA.audio.Metronome({ bpm: bpm, beats: 4, volume: 0.4, onBeat: function () {
+        if (timed !== my) return;
+        my.beat = (my.beat === undefined ? 0 : my.beat + 1);
+        var b = my.beat - countIn;
+        if (b < 0) { box.querySelector('.lbeat').textContent = 'Get ready: ' + (countIn - my.beat); api.setFeedback('First chord: ' + cur() + '.', 'info'); return; }
+        var chordIdx = Math.floor(b / beatsEach);
+        if (b % beatsEach === 0) {
+          if (chordIdx > 0) { results.push(my.got); if (my.got) hits++; my.got = false; }
+          if (chordIdx >= total) {
+            stopTimed(); k = total; finished = true; paint(); fb.set([]);
+            if (micOn()) { var acc = hits / total; api.done(acc); api.setFeedback(hits + ' of ' + total + ' chords rang clean in time.' + (acc < 0.7 ? ' Try a slower round at your own pace first.' : ''), acc >= 0.7 ? 'ok' : 'bad'); }
+            else { api.done(0.75, { self: true }); api.setFeedback('Round complete. Turn on the mic so the app can check your changes.', 'ok'); }
+            return;
+          }
+          k = chordIdx; paint();
+          my.base = PA.input.chordState(vs[cur()].midis);
+          my.baseKey = my.base ? my.base.strumT : null;
+        }
+        box.querySelector('.lbeat').textContent = 'Beat ' + (b % beatsEach + 1) + ' of ' + beatsEach;
+      } });
+      metro.start();
+      api.interval(function () {
+        if (timed !== my || my.beat === undefined || my.beat < countIn || my.got || finished) return;
+        var r = PA.input.chordState(vs[cur()].midis);
+        if (r && r.ready && !r.muted && r.ok && r.strumT !== my.baseKey) { my.got = true; fb.set(PA.Fretboard.voicingMarks(vs[cur()], 'good', true)); }
+      }, 70);
+    });
+    Array.prototype.forEach.call(box.querySelectorAll('.lchgmode button'), function (b) {
+      b.addEventListener('click', function () {
+        mode = b.getAttribute('data-v');
+        Array.prototype.forEach.call(box.querySelectorAll('.lchgmode button'), function (x) { x.classList.toggle('on', x === b); });
+        box.querySelector('.lclick').hidden = mode !== 'click';
+        selfRow.style.display = mode === 'click' ? 'none' : '';
+        tapHelp.style.display = mode === 'click' ? 'none' : '';
+        stopTimed(); restart();
+        api.setFeedback(mode === 'click' ? 'Press Start. After four clicks, change chord every ' + beatsEach + ' beats.' : 'Strum ' + cur() + '. The next chord comes when it rings clean.', 'info');
+      });
+    });
+    paint();
+    api.setFeedback('Strum ' + cur() + '. The next chord comes when it rings clean.', 'info');
+  };
+
+  /* ---------------------------------------------------------------- timing engine (strum + rhythm) */
+  var IN_LAT = 0.06;   // mic: fixed input latency (s) between the attack and the frame that reports it
+  /* o: { bpm, ts, countIn, totalBeats, expected:[beat], clickVol, guide(t0, spb), onTick(beat), onJudge(j), onEnd(res), onCount(n) } */
+  function TimingRun(api, o) {
+    var running = false, t0 = 0, spb = 60 / o.bpm, metro = null, raf = 0, inputs = [], clickLv = [], outLat = 0, offFrame = null, lastCount = null;
+    var exp = o.expected.slice().sort(function (a, b) { return a - b; });
+    var minGap = 4;
+    for (var i = 1; i < exp.length; i++) minGap = Math.min(minGap, exp[i] - exp[i - 1]);
+    var win = Math.min(0.22, Math.max(0.1, minGap * spb * 0.5));   // seconds either side that still count
+    function now() { return PA.audio.now(); }
+    function beatAt(t) { return (t - t0 - outLat) / spb; }
+    function clickThr() {
+      if (clickLv.length < 2) return 0;
+      var a = clickLv.slice().sort(function (x, y) { return x - y; });
+      return a[Math.floor(a.length / 2)] * 1.6;
+    }
+    function nearest(b) {
+      var bi = -1, be = 1e9;
+      exp.forEach(function (e, k) { var d = Math.abs(e - b); if (d < be) { be = d; bi = k; } });
+      return bi;
+    }
+    function judge(b) {
+      var k = nearest(b); if (k < 0) return null;
+      var err = (b - exp[k]) * spb;
+      return { idx: k, err: err, state: Math.abs(err) <= 0.09 ? 'good' : Math.abs(err) <= win ? 'close' : 'off' };
+    }
+    function add(t, kind, rms) {
+      if (!running) return;
+      var b = beatAt(t);
+      if (b < -0.45) { if (kind === 'mic') clickLv.push(rms || 0); return; }
+      if (b > o.totalBeats + 0.5) return;
+      if (kind === 'mic' && clickThr() && (rms || 0) < clickThr()) return;   // probably the metronome through the speaker
+      inputs.push({ t: t, b: b, kind: kind });
+      var j = judge(b);
+      if (j && o.onJudge) o.onJudge(j, kind);
+    }
+    function loop() {
+      if (!running) return;
+      var b = beatAt(now());
+      if (b < 0 && o.onCount) { var n = Math.ceil(-b); if (n !== lastCount) { lastCount = n; o.onCount(n); } }
+      else if (lastCount !== null && b >= 0) { lastCount = null; if (o.onCount) o.onCount(0); }
+      if (o.onTick) o.onTick(b);
+      if (b > o.totalBeats + 0.6) { finish(); return; }
+      raf = requestAnimationFrame(loop);
+    }
+    function score() {
+      var used = {}, per = [], good = 0, close = 0, errs = [];
+      exp.forEach(function (e, k) {
+        var bi = -1, be = 1e9;
+        inputs.forEach(function (inp, q) { if (used[q]) return; var d = Math.abs(inp.b - e) * spb; if (d < be) { be = d; bi = q; } });
+        if (bi >= 0 && be <= win) {
+          used[bi] = 1; var err = (inputs[bi].b - e) * spb; errs.push(err);
+          if (Math.abs(err) <= 0.09) { good++; per.push('good'); } else { close++; per.push('close'); }
+        } else per.push('miss');
+      });
+      var extra = inputs.length - good - close;
+      var n = exp.length || 1;
+      var sc = Math.max(0, Math.min(1, (good + 0.5 * close) / n - Math.max(0, extra - 1) * 0.03));
+      var mean = errs.length ? errs.reduce(function (a, b) { return a + b; }, 0) / errs.length : 0;
+      return { n: exp.length, good: good, close: close, miss: exp.length - good - close, extra: extra, score: sc, per: per, mean: mean, inputs: inputs.length,
+        mic: inputs.some(function (x) { return x.kind === 'mic'; }) };
+    }
+    function finish() {
+      if (!running) return;
+      stop();
+      if (o.onEnd) o.onEnd(score());
+    }
+    function stop() {
+      running = false; cancelAnimationFrame(raf);
+      if (metro) metro.stop(); metro = null;
+      if (offFrame) { offFrame(); offFrame = null; }
+      if (o.onStop) o.onStop();
+    }
+    function start() {
+      var ctx = PA.audio.ensure(); if (!ctx) return false;
+      stop();
+      outLat = Math.max(0, Math.min(0.2, ctx.outputLatency || ctx.baseLatency || 0));
+      inputs = []; clickLv = []; lastCount = null;
+      running = true;
+      var st = now() + 0.2;
+      t0 = st + o.countIn * spb;
+      metro = new PA.audio.Metronome({ bpm: o.bpm, beats: o.ts[0] || 4, volume: micOn() ? 0.3 : 0.45 });
+      metro.start(st);
+      if (o.guide) o.guide(t0, spb);
+      offFrame = PA.input.onFrame(function (fr) {
+        if (!fr || !fr.onset) return;
+        var lag = fr.onsetT !== undefined && fr.onsetT !== null ? Math.max(0, fr.t - fr.onsetT) : 0;
+        add(now() - lag - IN_LAT, 'mic', fr.rms);
+      });
+      loop();
+      return true;
+    }
+    api.cleanup(stop);
+    return {
+      start: start, stop: stop, running: function () { return running; },
+      tap: function (kind) { add(now(), kind || 'tap', 1); },
+      beatNow: function () { return beatAt(now()); },
+      t0: function () { return t0; }, spb: spb
+    };
+  }
+  steps.TimingRun = TimingRun;
+
+  function countLabels(slots, ts) {
+    var beats = ts[0], sub = Math.max(1, Math.round(slots / beats)), out = [];
+    var subs = sub === 2 ? ['', '&'] : sub === 3 ? ['', '&', 'a'] : sub === 4 ? ['', 'e', '&', 'a'] : [''];
+    for (var i = 0; i < slots; i++) { var b = Math.floor(i / sub) + 1, k = i % sub; out.push(k === 0 ? String(b) : subs[k] || '·'); }
+    return out;
+  }
+
+  /* ---------------------------------------------------------------- strum */
+  steps.strum = function (el, s, api) {
+    var ts = s.timeSig || [4, 4], bpm = s.bpm || 70, bars = s.bars || 4;
+    var pat = String(s.pattern || 'D-------').replace(/\s+/g, '');
+    var slots = pat.length, barBeats = ts[0] * 4 / ts[1], slotB = barBeats / slots;
+    var countIn = s.countIn === undefined ? ts[0] : s.countIn;
+    var lane = s.chords ? G().parseChordLane(s.chords) : [{ t: 0, d: barBeats, symbol: s.chord, voicing: null }];
+    var laneLen = G().laneBeats(lane) || barBeats;
+    function chordAt(b) { var x = ((b % laneLen) + laneLen) % laneLen; for (var i = 0; i < lane.length; i++) if (x >= lane[i].t - 1e-6 && x < lane[i].t + lane[i].d - 1e-6) return lane[i]; return lane[0]; }
+    var vcache = {};
+    function vOf(c) { var key = c.symbol + '@' + c.voicing; if (!(key in vcache)) vcache[key] = c.symbol ? voicing(c.symbol, c.voicing) : null; return vcache[key]; }
+    var expected = [], expSlot = [];
+    for (var bar = 0; bar < bars; bar++) for (var i = 0; i < slots; i++) {
+      var ch = pat.charAt(i).toUpperCase();
+      if (ch === 'D' || ch === 'U' || ch === 'X') { expected.push(bar * barBeats + i * slotB); expSlot.push({ bar: bar, slot: i, ch: ch }); }
+    }
+    var labels = countLabels(slots, ts);
+    var arrows = { D: '↓', U: '↑', X: '×', '-': '' };
+    var patHTML = pat.split('').map(function (c, k) { var C = c.toUpperCase(); return '<span class="' + (C === '-' ? 'rest' : C === 'X' ? 'chuck' : '') + '" data-k="' + k + '">' + (arrows[C] !== undefined ? arrows[C] : C) + '<small>' + labels[k] + '</small></span>'; }).join('');
+    var chips = lane.map(function (c) { return '<span class="chip" data-t="' + c.t + '">' + ui.esc(c.symbol || 'N.C.') + '</span>'; }).join('');
+    var box = ui.el('<div class="lstrum">' +
+      '<div class="lstrumtop"><div class="lstrumchord"><div class="lcdwrap"></div><div><div class="bigchord lsc"></div><div class="small muted lsnext"></div></div></div>' +
+      '<div class="lstrumright"><div class="strumpat lspat' + (slots > 8 ? ' s16' : '') + '" aria-label="Strum pattern ' + ui.esc(pat) + '">' + patHTML + '</div>' +
+      (lane.length > 1 ? '<div class="chips lslane">' + chips + '</div>' : '') +
+      '<div class="lsres" aria-label="Your strums"></div></div></div>' +
+      '<div class="lscount" aria-live="polite"></div>' +
+      '<div class="row lsctl">' + btn('Start', 'primary', 'playtri') + btn('Hear it', '', 'speaker') + tempoPill(bpm, ts) +
+      '<label class="lguide"><input type="checkbox"> Guide guitar</label></div>' +
+      '<button class="btn dark tapbtn" aria-label="Tap on every strum">Tap on every strum</button>' +
+      '<p class="small muted">The app checks your timing (±90 ms is on time). It can’t hear down from up, so follow the arrows: ↓ down, ↑ up, × muted chuck. Strum with the mic on, or tap the big button (or <kbd>Space</kbd>).</p></div>');
+    el.appendChild(box);
+    micBar(api, box.querySelector('.lsctl'));
+    var res = box.querySelector('.lsres');
+    res.innerHTML = expected.map(function (e, k) { return '<i data-k="' + k + '"' + (expSlot[k].slot === 0 && k ? ' class="bar"' : '') + '></i>'; }).join('');
+    var curKey = null;
+    function laneIndex(b) { var x = ((b % laneLen) + laneLen) % laneLen; for (var i = 0; i < lane.length; i++) if (x >= lane[i].t - 1e-6 && x < lane[i].t + lane[i].d - 1e-6) return i; return 0; }
+    function showChord(b) {
+      var li = laneIndex(Math.max(0, b)), c = lane[li], key = li;
+      if (key === curKey) return;
+      curKey = key;
+      var v = vOf(c);
+      box.querySelector('.lstrumchord .lcdwrap').innerHTML = v ? ui.chordDiagram(v, { size: 104 }) : '';
+      box.querySelector('.lsc').textContent = c.symbol || 'N.C.';
+      var n = lane[(li + 1) % lane.length];
+      box.querySelector('.lsnext').textContent = lane.length > 1 && n.symbol !== c.symbol ? 'then ' + (n.symbol || 'N.C.') : '';
+      Array.prototype.forEach.call(box.querySelectorAll('.lslane .chip'), function (x, k) { x.classList.toggle('on', k === li); });
+    }
+    showChord(0);
+    var guideOn = false, guideCtl = null;
+    function guide(t0, spb) {
+      if (!guideOn) return;
+      var evs = [];
+      expected.forEach(function (e, k) {
+        var c = chordAt(e), v = vOf(c); if (!v) return;
+        evs.push({ t: e + 0, d: slotB * 1.8, notes: ui.voicingNotes(v), strum: expSlot[k].ch === 'U' ? 'U' : 'D', mute: expSlot[k].ch === 'X' });
+      });
+      // playEvents starts at now+delay; line it up with t0
+      PA.input.setDemoPlaying(true);
+      guideCtl = PA.audio.playEvents(evs, bpm, { delay: Math.max(0.01, t0 - PA.audio.now()), totalBeats: bars * barBeats });
+    }
+    var pspans = box.querySelectorAll('.lspat span');
+    var lastSlot = -1;
+    var run = TimingRun(api, {
+      bpm: bpm, ts: ts, countIn: countIn, totalBeats: bars * barBeats, expected: expected, guide: guide,
+      onCount: function (n) { box.querySelector('.lscount').textContent = n > 0 ? String(n) : ''; box.querySelector('.lscount').classList.toggle('on', n > 0); },
+      onTick: function (b) {
+        showChord(b);
+        var slot = b < 0 ? -1 : Math.floor((b % barBeats) / slotB + 1e-6);
+        if (b > bars * barBeats) slot = -1;
+        if (slot !== lastSlot) { if (lastSlot >= 0) pspans[lastSlot].classList.remove('on'); if (slot >= 0 && pspans[slot]) pspans[slot].classList.add('on'); lastSlot = slot; }
+      },
+      onJudge: function (j) {
+        var cell = res.querySelector('i[data-k="' + j.idx + '"]');
+        if (cell && j.state !== 'off') cell.className = (cell.className.indexOf('bar') >= 0 ? 'bar ' : '') + (j.state === 'good' ? 'good' : 'close');
+        api.setFeedback(j.state === 'good' ? 'On time' : j.state === 'close' ? (j.err < 0 ? 'A little early' : 'A little late') : 'Off the beat', j.state === 'good' ? 'ok' : j.state === 'close' ? 'info' : 'bad');
+      },
+      onStop: function () {
+        if (guideCtl) { guideCtl.stop(); guideCtl = null; demoEnd(); }
+        if (lastSlot >= 0 && pspans[lastSlot]) pspans[lastSlot].classList.remove('on');
+        lastSlot = -1; box.querySelector('.lscount').textContent = ''; box.querySelector('.lscount').classList.remove('on');
+        setBtn(box.querySelector('.lsctl .btn'), 'Start again', 'restart');
+      },
+      onEnd: function (r) {
+        r.per.forEach(function (st, k) { var cell = res.querySelector('i[data-k="' + k + '"]'); if (cell) cell.className = (expSlot[k].slot === 0 && k ? 'bar ' : '') + st; });
+        if (!r.inputs) { api.setFeedback('I didn’t hear or see any strums. Turn on the mic, tap the button, or mark it yourself below.', 'bad'); return; }
+        var pct = Math.round(r.score * 100);
+        var tip = Math.abs(r.mean) > 0.04 && r.good + r.close > 2 ? (r.mean > 0 ? ' You tend to be a little late: listen for the click.' : ' You tend to rush: wait for the click.') : '';
+        api.done(r.score);
+        api.setFeedback(r.good + ' on time, ' + r.close + ' close, ' + r.miss + ' missed (' + pct + '%).' + (r.score < 0.7 ? ' Try again a little calmer.' : r.score >= 0.9 ? ' Great groove!' : '') + tip, r.score >= 0.7 ? 'ok' : 'bad');
+      }
+    });
+    var startB = box.querySelector('.lsctl .btn');
+    el.__test = { run: run, expected: expected };
+    startB.addEventListener('click', function () {
+      if (run.running()) { run.stop(); return; }
+      Array.prototype.forEach.call(res.children, function (c) { c.className = (c.className.indexOf('bar') >= 0 ? 'bar' : ''); });
+      api.setFeedback(guideOn ? 'With the guide guitar on, tap the button to be scored.' : 'Count in, then strum.', 'info');
+      if (run.start()) setBtn(startB, 'Stop', 'stop');
+    });
+    box.querySelectorAll('.lsctl .btn')[1].addEventListener('click', function () {
+      if (run.running()) return;
+      var evs = [], hearBars = Math.min(2, bars);
+      expected.forEach(function (e, k) {
+        if (e >= hearBars * barBeats) return;
+        var v = vOf(chordAt(e)); if (!v) return;
+        evs.push({ t: e, d: slotB * 1.8, notes: ui.voicingNotes(v), strum: expSlot[k].ch === 'U' ? 'U' : 'D', mute: expSlot[k].ch === 'X' });
+      });
+      var lastS = -1;
+      playDemo(api, evs, bpm, { totalBeats: hearBars * barBeats, onBeat: function (b) {
+        var slot = b < 0 || b >= hearBars * barBeats ? -1 : Math.floor((b % barBeats) / slotB + 1e-6);
+        if (slot !== lastS) { if (lastS >= 0) pspans[lastS].classList.remove('on'); if (slot >= 0 && pspans[slot]) pspans[slot].classList.add('on'); lastS = slot; }
+        showChord(Math.max(0, b));
+      }, onEnd: function () { if (lastS >= 0 && pspans[lastS]) pspans[lastS].classList.remove('on'); showChord(0); } });
+    });
+    box.querySelector('.lguide input').addEventListener('change', function (e) { guideOn = e.target.checked; });
+    box.querySelector('.tapbtn').addEventListener('pointerdown', function (e) { e.preventDefault(); if (!run.running()) { startB.click(); return; } run.tap('tap'); });
+    function onKey(e) { if (e.code === 'Space' && !/input|textarea|select|button/i.test(e.target.tagName)) { e.preventDefault(); if (e.repeat) return; if (!run.running()) startB.click(); else run.tap('tap'); } }
+    window.addEventListener('keydown', onKey);
+    api.cleanup(function () { window.removeEventListener('keydown', onKey); });
+    selfCheck(api, el, 'I played along');
+  };
+
+  /* ---------------------------------------------------------------- rhythm */
+  steps.rhythm = function (el, s, api) {
+    var ts = s.timeSig || [4, 4], bpm = s.bpm || 70;
+    var countIn = s.countIn === undefined ? ts[0] : s.countIn;
+    var pat = String(s.pattern || '1 1 1 1').trim().split(/\s+/).map(parseFloat).filter(function (x) { return !isNaN(x) && x !== 0; });
+    var blocks = [], onsets = [], t = 0;
+    pat.forEach(function (d) { var a = Math.abs(d); blocks.push({ t: t, d: a, rest: d < 0 }); if (d > 0) onsets.push(t); t += a; });
+    var total = t, barBeats = ts[0] * 4 / ts[1];
+    var box = ui.el('<div class="grid"><div class="rstrip lrstrip"></div><div class="lscount" aria-live="polite"></div>' +
+      '<div class="row lsctl">' + btn('Start', 'primary', 'playtri') + btn('Hear it', '', 'speaker') + tempoPill(bpm, ts) + '</div>' +
+      '<button class="btn dark tapbtn">Tap</button><p class="small muted">Tap the big button or <kbd>Space</kbd>, or play a muted strum on your guitar with the mic on.</p></div>');
+    el.appendChild(box);
+    micBar(api, box.querySelector('.lsctl'));
+    var strip = box.querySelector('.rstrip');
+    function pos(b) { return (b / total * 96 + 2) + '%'; }
+    var h = '';
+    for (var bt = 0; bt <= total + 1e-6; bt++) h += '<i class="beat' + (bt % barBeats === 0 ? ' barl' : '') + '" style="left:' + pos(bt) + '"></i>';
+    blocks.forEach(function (b, i) { h += '<div class="rn' + (b.rest ? ' rest' : '') + '" data-i="' + i + '" style="left:' + pos(b.t) + ';width:calc(' + (b.d / total * 96) + '% - 4px)"></div>'; });
+    h += '<i class="ph" style="left:2%"></i>';
+    strip.innerHTML = h;
+    var ph = strip.querySelector('.ph');
+    function blockOf(k) { var o = onsets[k]; for (var i = 0; i < blocks.length; i++) if (!blocks[i].rest && Math.abs(blocks[i].t - o) < 1e-6) return strip.querySelector('.rn[data-i="' + i + '"]'); return null; }
+    var startB = box.querySelector('.lsctl .btn');
+    var run = TimingRun(api, {
+      bpm: bpm, ts: ts, countIn: countIn, totalBeats: total, expected: onsets,
+      onCount: function (n) { var c = box.querySelector('.lscount'); c.textContent = n > 0 ? String(n) : ''; c.classList.toggle('on', n > 0); },
+      onTick: function (b) { ph.style.left = pos(Math.max(0, Math.min(total, b))); },
+      onJudge: function (j) {
+        var mk = document.createElement('i'); mk.className = 'tap'; mk.style.left = pos(Math.max(0, Math.min(total, onsets[j.idx] + j.err / (60 / bpm)))); strip.appendChild(mk);
+        api.setFeedback(j.state === 'good' ? 'On time' : j.state === 'close' ? (j.err < 0 ? 'A little early' : 'A little late') : 'Off the beat', j.state === 'good' ? 'ok' : j.state === 'close' ? 'info' : 'bad');
+      },
+      onStop: function () { setBtn(startB, 'Try again', 'restart'); var c = box.querySelector('.lscount'); c.textContent = ''; c.classList.remove('on'); },
+      onEnd: function (r) {
+        r.per.forEach(function (st, k) { var b = blockOf(k); if (b) b.classList.add(st === 'miss' ? 'miss' : 'hit'); });
+        if (!r.inputs) { api.setFeedback('No taps heard. Press Start, wait for the count-in, then tap.', 'bad'); return; }
+        api.done(r.score);
+        api.setFeedback((r.good + r.close) + ' of ' + r.n + ' notes on time' + (r.extra > 0 ? ', ' + r.extra + ' extra' : '') + '. ' + (r.score >= 0.85 ? 'Great timing!' : 'Press Try again to improve it.'), r.score >= 0.7 ? 'ok' : 'bad');
+      }
+    });
+    el.__test = { run: run, expected: onsets };
+    startB.addEventListener('click', function () {
+      if (run.running()) { run.stop(); return; }
+      strip.querySelectorAll('.tap').forEach(function (x) { x.remove(); });
+      strip.querySelectorAll('.rn').forEach(function (x) { x.classList.remove('hit', 'miss'); });
+      api.setFeedback('Count in: ' + countIn + ' clicks, then tap.', 'info');
+      if (run.start()) setBtn(startB, 'Stop', 'stop');
+    });
+    box.querySelectorAll('.lsctl .btn')[1].addEventListener('click', function () {
+      if (run.running()) return;
+      var evs = onsets.map(function (o) { return { t: o, d: 0.4, notes: [{ midi: 57, s: 5 }] }; });
+      playDemo(api, evs, bpm, { totalBeats: total, onBeat: function (b) { ph.style.left = pos(Math.max(0, Math.min(total, b))); }, onEnd: function () { ph.style.left = pos(0); } });
+    });
+    box.querySelector('.tapbtn').addEventListener('pointerdown', function (e) { e.preventDefault(); if (!run.running()) { startB.click(); return; } run.tap('tap'); });
+    function onKey(e) { if (e.code === 'Space' && !/input|textarea|select|button/i.test(e.target.tagName)) { e.preventDefault(); if (e.repeat) return; if (!run.running()) startB.click(); else run.tap('tap'); } }
+    window.addEventListener('keydown', onKey);
+    api.cleanup(function () { window.removeEventListener('keydown', onKey); });
+  };
+
+  /* ---------------------------------------------------------------- find */
+  steps.find = function (el, s, api) {
+    var tun = stdTuning();
+    var list, byNote = !!s.note, pc = byNote ? T().pcOf(s.note) : null, fr = s.frets || [0, 12];
+    if (byNote) list = G().positionsOf(pc, { strings: s.strings || [6, 5, 4, 3, 2, 1], from: fr[0], to: fr[1] });
+    else list = (s.targets || []).map(function (p) { return { s: p.s, f: p.f, midi: tun[6 - p.s] + p.f }; });
+    var count = Math.max(1, Math.min(s.count || list.length, list.length));
+    var found = {}, nFound = 0, wrong = 0, done = false, k = 0, misses = 0;
+    var range = byNote ? { from: Math.max(0, fr[0] === 1 ? 0 : fr[0]), to: Math.max(fr[1], 5) } : rangeFor(list, 5);
+    var head = ui.el('<div class="row lfindhead"><div class="lprompt"></div><span class="grow"></span><span class="tally"><span>Found <b class="fnd">0</b> of ' + count + '</span></span></div>');
+    el.appendChild(head);
+    var ctl = ui.el('<div class="row lsctl">' + btn('Show me', '', 'hint') + '</div>');
+    var fb = makeFretboard(el, api, { from: range.from, to: range.to, labels: 'none' });
+    el.appendChild(ctl);
+    micBar(api, ctl, 'or tap the fretboard');
+    var hintOn = false;
+    function key(p) { return p.s + ':' + p.f; }
+    function paint() {
+      var marks = [];
+      list.forEach(function (p) { if (found[key(p)]) marks.push({ s: p.s, f: p.f, cls: 'good', label: nn(p.midi) }); });
+      if (!done) {
+        if (byNote) { if (hintOn) list.forEach(function (p) { if (!found[key(p)]) marks.push({ s: p.s, f: p.f, cls: 'ghost', label: nn(p.midi) }); }); }
+        else if (list[k] && (hintOn || misses >= 2)) marks.push({ s: list[k].s, f: list[k].f, cls: 'ghost', label: nn(list[k].midi) });
+      }
+      fb.set(marks);
+      fb.el.setAttribute('data-expect', done ? '' : (byNote ? list.filter(function (p) { return !found[key(p)]; }) : [list[k]]).map(function (p) { return p.midi; }).join(','));
+      head.querySelector('.fnd').textContent = nFound;
+      var pr = head.querySelector('.lprompt');
+      if (done) pr.innerHTML = '<span class="lbig">' + ui.icon('check', 28) + '</span> All found';
+      else if (byNote) pr.innerHTML = 'Find <span class="lbig">' + ui.esc(s.note) + '</span> <span class="muted small">on ' + ((s.strings || []).length >= 6 ? 'any string' : (s.strings || []).map(function (x) { return 'string ' + x; }).join(' and ')) + ', frets ' + fr[0] + '–' + fr[1] + '</span>';
+      else { var p = list[k]; pr.innerHTML = 'Play <span class="lbig">' + ui.esc(nn(p.midi)) + '</span> <span class="muted small">' + ui.esc(p.f === 0 ? 'the open ' + stringLabel(p.s) : 'on ' + stringLabel(p.s) + ', fret ' + p.f) + '</span>'; }
+    }
+    function finish() { done = true; paint(); api.done(nFound / (nFound + wrong)); api.setFeedback(wrong ? 'All found, with ' + wrong + ' wrong tr' + (wrong > 1 ? 'ies' : 'y') + '.' : 'All found. Perfect!', 'ok'); }
+    api.onInput(function (e) {
+      if (e.type !== 'on' || done) return;
+      var hitP = null;
+      if (byNote) {
+        if (e.pos && e.source === 'screen') { list.forEach(function (p) { if (!hitP && p.s === e.pos.s && p.f === e.pos.f) hitP = p; }); }
+        else {
+          // mic: the pitch tells us the note, not the string: take the first unfound spot with that pitch (or octave, per settings)
+          list.forEach(function (p) { if (!hitP && !found[key(p)] && p.midi === e.midi) hitP = p; });
+          if (!hitP) list.forEach(function (p) { if (!hitP && !found[key(p)] && PA.input.matches(p.midi, e.midi, e.source)) hitP = p; });
+          if (!hitP && pcOf(e.midi) === pc) { api.setFeedback('Yes, that is ' + s.note + ' – you found that one already. Find another.', 'info'); return; }
+        }
+        if (hitP && found[key(hitP)]) { api.setFeedback('You found that one already. Find another ' + s.note + '.', 'info'); return; }
+      } else {
+        var p = list[k];
+        if (e.pos && e.source === 'screen') { if (e.pos.s === p.s && e.pos.f === p.f) hitP = p; else if (e.midi === p.midi) hitP = p; }
+        else if (PA.input.matches(p.midi, e.midi, e.source)) hitP = p;
+      }
+      if (hitP) {
+        found[key(hitP)] = 1; nFound++; misses = 0; hintOn = false;
+        if (!byNote) k++;
+        api.setFeedback(nFound >= count ? '' : 'Yes! ' + (byNote ? 'Find another.' : 'Next one.'), 'ok');
+        if (nFound >= count) finish(); else paint();
+      } else {
+        if (e.source === 'mic' && byNote && e.pos === null && list.some(function (q) { return found[key(q)] && q.midi === e.midi; })) return;
+        wrong++; misses++;
+        if (e.pos) fb.flash(e.pos.s, e.pos.f, 'bad', 400);
+        var tgt = byNote ? s.note : nn(list[k].midi);
+        api.setFeedback('That is ' + nn(e.midi) + (e.pos ? ' (' + where(e.pos) + ')' : '') + '. ' + (byNote ? 'Find ' + tgt + '.' : misses >= 2 ? 'Look at the dashed circle.' : 'Try again.'), 'bad');
+        paint();
+      }
+    });
+    ctl.querySelector('.btn').addEventListener('click', function () { hintOn = !hintOn; paint(); });
+    paint();
+  };
+
+  /* ---------------------------------------------------------------- fretNote */
+  var NAMES12 = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  var FLAT = { 'C#': 'Db', 'D#': 'Eb', 'F#': 'Gb', 'G#': 'Ab', 'A#': 'Bb' };
+  function pcLabel(pc) { var n = NAMES12[pc]; return FLAT[n] ? n + '/' + FLAT[n] : n; }
+  steps.fretNote = function (el, s, api) {
+    var tun = stdTuning(), fr = s.frets || [0, 12], strings = s.strings || [6, 5, 4, 3, 2, 1];
+    var mode = s.mode === 'play' ? 'play' : 'name';
+    var pool = [];
+    strings.forEach(function (st) { for (var f = fr[0]; f <= fr[1]; f++) pool.push({ s: st, f: f, midi: tun[6 - st] + f }); });
+    var count = s.count || 8, n = 0, firstTry = 0, tries = 0, q = null, last = null, done = false;
+    var head = ui.el('<div class="row lfindhead"><div class="lprompt"></div><span class="grow"></span><span class="tally"><span>Note <b class="nrn">1</b> of ' + count + '</span><span class="muted">First try: <b class="nrc">0</b></span></span></div>');
+    el.appendChild(head);
+    var fb = makeFretboard(el, api, { from: fr[0] <= 1 ? 0 : fr[0] - 1, to: Math.max(fr[1], fr[0] <= 1 ? 5 : fr[0] + 4), labels: 'none', input: mode === 'play' });
+    var letters = null, ctl = null;
+    if (mode === 'name') {
+      letters = ui.el('<div class="letters l12 lletters"></div>');
+      NAMES12.forEach(function (nm, pc) {
+        var b = ui.el('<button aria-label="' + ui.esc(pcLabel(pc)) + '">' + (FLAT[nm] ? nm + '<small>' + FLAT[nm] + '</small>' : nm) + '</button>');
+        b.addEventListener('click', function () { answer(pc, null); });
+        letters.appendChild(b);
+      });
+      el.appendChild(letters);
+    } else {
+      ctl = ui.el('<div class="row lsctl"></div>');
+      el.appendChild(ctl);
+      micBar(api, ctl, 'or tap the fretboard');
+    }
+    function next() {
+      if (n >= count) {
+        done = true; fb.set([]);
+        head.querySelector('.lprompt').innerHTML = '<span class="lbig">' + ui.icon('check', 28) + '</span> Done';
+        api.done(firstTry / count);
+        api.setFeedback(firstTry + ' of ' + count + ' right first time.' + (firstTry / count >= 0.9 ? ' Excellent!' : ''), firstTry / count >= 0.7 ? 'ok' : 'bad');
+        return;
+      }
+      var cand = pool.filter(function (p) { return !last || (mode === 'name' ? !(p.s === last.s && p.f === last.f) : pcOf(p.midi) !== pcOf(last.midi)); });
+      q = pick(cand.length ? cand : pool); last = q; tries = 0;
+      fb.el.setAttribute('data-expect', String(q.midi));
+      head.querySelector('.nrn').textContent = n + 1;
+      if (mode === 'name') {
+        fb.set([{ s: q.s, f: q.f, cls: 'cur', label: '?' }]);
+        head.querySelector('.lprompt').innerHTML = 'What note is this? <span class="muted small">' + ui.esc(where(q)) + '</span>';
+        if (letters) Array.prototype.forEach.call(letters.children, function (b) { b.classList.remove('ok', 'bad'); });
+      } else {
+        fb.set([]);
+        head.querySelector('.lprompt').innerHTML = 'Play <span class="lbig">' + ui.esc(pcLabel(pcOf(q.midi))) + '</span> <span class="muted small">' + ui.esc(strings.length >= 6 ? 'on any string' : 'on string ' + strings.join(', ')) + ', frets ' + fr[0] + '–' + fr[1] + '</span>';
+      }
+    }
+    function inRange(p) { return strings.indexOf(p.s) >= 0 && p.f >= fr[0] && p.f <= fr[1]; }
+    function answer(pc, e) {
+      if (done || !q) return;
+      var ok = pcOf(q.midi) === pc;
+      if (e && e.pos && e.source === 'screen' && !inRange(e.pos)) ok = false;
+      tries++;
+      if (ok) {
+        if (tries === 1) firstTry++;
+        n++;
+        head.querySelector('.nrc').textContent = firstTry;
+        api.setFeedback('Yes, ' + pcLabel(pc) + '.', 'ok');
+        if (mode === 'name') { if (letters) letters.children[pc].classList.add('ok'); fb.set([{ s: q.s, f: q.f, cls: 'good', label: nn(q.midi) }]); }
+        else {
+          var all = G().positionsOf(pcOf(q.midi), { strings: strings, from: fr[0], to: fr[1] });
+          fb.set(all.map(function (p) { return { s: p.s, f: p.f, cls: e && e.pos && e.pos.s === p.s && e.pos.f === p.f ? 'good' : 'hint', label: nn(p.midi) }; }));
+        }
+        api.timeout(next, mode === 'name' ? 700 : 1100);
+      } else {
+        if (mode === 'name') { if (letters) letters.children[pc].classList.add('bad'); }
+        else if (e && e.pos) fb.flash(e.pos.s, e.pos.f, 'bad', 400);
+        var hint = mode === 'name' ? (tries >= 2 ? 'It is ' + pcLabel(pcOf(q.midi)) + '. Count up from the open ' + sName(q.s) + ' string.' : 'Not quite. Count up from the open string: ' + sName(q.s) + '.')
+          : (e && e.pos && !inRange(e.pos) ? 'Stay within the strings and frets shown.' : 'That was ' + nn(e ? e.midi : 0) + '. ' + (tries >= 2 ? 'Look for the dashed circles.' : 'Try again.'));
+        api.setFeedback(hint, 'bad');
+        if (mode === 'play' && tries >= 2) {
+          var all2 = G().positionsOf(pcOf(q.midi), { strings: strings, from: fr[0], to: fr[1] });
+          fb.set(all2.map(function (p) { return { s: p.s, f: p.f, cls: 'ghost', label: nn(p.midi) }; }));
+        }
+        if (mode === 'name' && tries >= 2) { if (letters) letters.children[pcOf(q.midi)].classList.add('ok'); n++; api.timeout(next, 1600); }
+      }
+    }
+    if (mode === 'play') api.onInput(function (e) {
+      if (e.type !== 'on' || done) return;
+      answer(pcOf(e.midi), e);
+    });
+    next();
+  };
+
+  /* ---------------------------------------------------------------- scale */
+  function scaleNotesFor(s) {
+    var tun = stdTuning(), up = [];
+    if (s.tab) {
+      up = G().parseTab(s.tab, tun).notes.filter(function (n) { return !n.dead; }).map(function (n) { return { s: n.s, f: n.f, midi: n.midi, finger: n.finger }; });
+    } else {
+      var fr = s.frets || [0, 4];
+      var run = G().scaleRun(s.scale, fr[0], fr[1]);
+      var roots = run.filter(function (p) { return p.root; });
+      if (roots.length >= 2) { var a = run.indexOf(roots[0]), b = run.indexOf(roots[roots.length - 1]); up = run.slice(a, b + 1); }
+      else if (roots.length === 1) up = run.slice(run.indexOf(roots[0]));
+      else up = run;
+      up = up.map(function (p) { return { s: p.s, f: p.f, midi: p.midi, root: p.root }; });
+    }
+    var all = up.slice();
+    if (s.direction === 'updown') all = all.concat(up.slice(0, -1).reverse());
+    return { up: up, all: all };
+  }
+  steps.scale = function (el, s, api) {
+    var sc = T().parseScale(s.scale);
+    var bpm = s.bpm || 80;
+    var notes = scaleNotesFor(s);
+    if (!notes.all.length) { el.appendChild(ui.el('<p class="muted">This scale could not be shown.</p>')); api.done(null); return; }
+    var rootPc = sc ? sc.rootPc : pcOf(notes.up[0].midi);
+    var names = sc ? T().scaleNoteNames(sc) : [];
+    var info = ui.el('<p class="lscaleinfo"><b>' + ui.esc(s.scale) + '</b>' + (names.length ? ': ' + names.map(function (x, i) { return i === 0 ? '<b class="lroot">' + ui.esc(x) + '</b>' : ui.esc(x); }).join(' ') : '') + '</p>');
+    el.appendChild(info);
+    var top = ui.el('<div class="row lsctl">' + btn('Listen', '', 'speaker') + btn('Start over', '', 'restart') + tempoPill(bpm) + '<span class="grow"></span></div>');
+    el.appendChild(top);
+    micBar(api, top, 'or tap the fretboard');
+    // tab of the whole run
+    var tnotes = notes.all.map(function (p, i) { return { t: i, d: 1, s: p.s, f: p.f, midi: p.midi, finger: p.finger || null, tech: null }; });
+    var score = { notes: tnotes, totalBeats: tnotes.length, timeSig: [4, 4], tuning: stdTuning(), chords: [], strums: [] };
+    var tv = tabBox(el, score, {});
+    var r = rangeFor(notes.up, 4);
+    if (s.frets) { r = { from: Math.max(0, s.frets[0] - 1), to: Math.max(s.frets[1] + 1, s.frets[0] + 4) }; if (r.from <= 1) r.from = 0; }
+    var fb = makeFretboard(el, api, { from: r.from, to: r.to, labels: 'names' });
+    var seen = {};
+    var boxMarks = [];
+    notes.up.forEach(function (p) { var k = p.s + ':' + p.f; if (seen[k]) return; seen[k] = 1; boxMarks.push({ s: p.s, f: p.f, cls: pcOf(p.midi) === rootPc ? 'root' : 'scale' }); });
+    var groups = tv.groups.map(function (g, i) { return { t: g.t, d: 1, notes: g.idx.map(function (k) { return tnotes[k]; }), refs: [i] }; });
+    var seq = WaitSeq(api, groups, {
+      tv: tv, fb: fb, base: function () { return boxMarks; },
+      label: function (n) { return n.finger ? String(n.finger) : nn(n.midi); },
+      onFinish: function (acc, c, w) {
+        api.done(acc);
+        api.setFeedback(acc >= 0.9 ? 'Smooth! The whole scale, ' + (w ? w + ' slip' + (w > 1 ? 's' : '') : 'no slips') + '.' : c + ' right, ' + w + ' wrong. Start over and take it slower.', acc >= 0.7 ? 'ok' : 'bad');
+      }
+    });
+    var cur = null, lb = top.querySelector('button');
+    lb.addEventListener('click', function () {
+      if (cur && cur.running()) { cur.stop(); return; }
+      seq.pause(true); setBtn(lb, 'Stop', 'stop');
+      cur = playDemo(api, noteEvents(tnotes), bpm, {
+        totalBeats: tnotes.length,
+        onBeat: function (b) { tv.setCursor(Math.max(0, Math.min(b, tnotes.length))); },
+        onEvent: function (ev, i, on) { if (on) ev.notes.forEach(function (n) { fb.flash(n.s, n.midi - stdTuning()[6 - n.s], 'demo', 60000 / bpm * 0.85); }); },
+        onEnd: function () { setBtn(lb, 'Listen', 'speaker'); seq.pause(false); }
+      });
+    });
+    top.querySelectorAll('button')[1].addEventListener('click', function () { if (cur) cur.stop(); seq.reset(); api.setFeedback('', ''); });
+    api.setFeedback('Play the blue note. Orange dots are the root, ' + (names[0] || '') + '.', 'info');
+  };
+
+  /* ---------------------------------------------------------------- tune */
+  steps.tune = function (el, s, api) {
+    var a4 = settings().tuning || 440;
+    var tun = stdTuning();
+    var done = {}, hold = {}, cur = null, finished = false, hist = [];
+    var box = ui.el('<div class="ltune"><div class="tstrings ltstrings"></div>' +
+      '<div class="ltread"><div class="tnote lnote">–</div><div class="ltgauge" aria-hidden="true"><span class="ltzone"></span><span class="ltmid"></span><i class="ltneedle"></i><span class="ltl">♭</span><span class="ltr">♯</span></div>' +
+      '<div class="tcents lcents">Pluck an open string</div></div>' +
+      '<div class="row lsctl"></div><p class="small muted">Tap a string to hear its note. Each string turns green after it has stayed in tune for half a second.</p></div>');
+    el.appendChild(box);
+    var row = box.querySelector('.ltstrings');
+    for (var st = 6; st >= 1; st--) {
+      (function (st) {
+        var b = ui.el('<button data-s="' + st + '" aria-label="' + ui.esc(stringLabel(st) + ', ' + T().midiToName(tun[6 - st])) + '">' + (st === 1 ? 'e' : sName(st)) + '<small>' + st + '</small></button>');
+        b.addEventListener('click', function () { demoFor(1800); PA.audio.noteOn(tun[6 - st], 0.8, 0, { dur: 1.5 }); cur = st; paint(null); });
+        row.appendChild(b);
+      })(st);
+    }
+    var ctl = box.querySelector('.lsctl');
+    micBar(api, ctl);
+    var skip = ui.el(btn('My guitar is already tuned', '', 'check'));
+    ctl.appendChild(skip);
+    skip.addEventListener('click', function () {
+      if (finished) return;
+      PA.store.setSetting('tunerDone', PA.store.today());
+      api.done(null);
+      api.setFeedback('Great. Tune up whenever a chord sounds sour.', 'ok');
+    });
+    var needle = box.querySelector('.ltneedle'), note = box.querySelector('.lnote'), cents = box.querySelector('.lcents');
+    function paint(c) {
+      Array.prototype.forEach.call(row.children, function (b) {
+        var sn = +b.getAttribute('data-s');
+        b.classList.toggle('done', !!done[sn]);
+        b.classList.toggle('ok', !!done[sn]);
+        b.classList.toggle('near', sn === cur && !done[sn]);
+      });
+      if (c === null || c === undefined) { needle.style.left = '50%'; needle.className = 'ltneedle'; return; }
+      var x = Math.max(-50, Math.min(50, c));
+      needle.style.left = (50 + x) + '%';
+      needle.className = 'ltneedle' + (Math.abs(c) <= 5 ? ' ok' : '');
+    }
+    api.onPitch(function (p) {
+      if (finished) return;
+      if (!p || !p.freq || (p.clarity !== undefined && p.clarity < 0.6)) { hold = {}; return; }
+      // nearest open string
+      var best = null, bc = 1e9;
+      for (var s2 = 1; s2 <= 6; s2++) {
+        var f0 = a4 * Math.pow(2, (tun[6 - s2] - 69) / 12), c = 1200 * Math.log(p.freq / f0) / Math.LN2;
+        if (Math.abs(c) < Math.abs(bc)) { bc = c; best = s2; }
+      }
+      if (Math.abs(bc) > 350) { note.textContent = nn(Math.round(T().freqToMidi(p.freq, a4))); cents.textContent = 'That is not an open string. Pluck one string, no fingers.'; cents.className = 'tcents lcents'; paint(null); return; }
+      if (best !== cur) { hist = []; hold = {}; }
+      cur = best;
+      hist.push(bc); if (hist.length > 5) hist.shift();
+      var med = hist.slice().sort(function (a, b) { return a - b; })[Math.floor(hist.length / 2)];
+      note.innerHTML = ui.esc(best === 1 ? 'e' : sName(best)) + '<sub>' + best + '</sub>';
+      var inT = Math.abs(med) <= 5;
+      cents.textContent = inT ? 'In tune' : (med < 0 ? 'Too low: tighten (' + Math.round(med) + ' cents)' : 'Too high: loosen (+' + Math.round(med) + ' cents)');
+      cents.className = 'tcents lcents' + (inT ? ' ok' : '');
+      paint(med);
+      var now = Date.now();
+      if (inT) {
+        if (!hold[best]) hold[best] = now;
+        if (now - hold[best] >= 500 && !done[best]) {
+          done[best] = 1; paint(med);
+          var left = [6, 5, 4, 3, 2, 1].filter(function (x) { return !done[x]; });
+          if (!left.length) {
+            finished = true;
+            PA.store.setSetting('tunerDone', PA.store.today());
+            api.done(1);
+            api.setFeedback('All six strings are in tune!', 'ok');
+          } else api.setFeedback(stringLabel(best) + ' is in tune. Next: ' + stringLabel(left[0]) + '.', 'ok');
+        }
+      } else hold[best] = 0;
+    });
+    paint(null);
+    api.setFeedback(micOn() ? 'Pluck string 6 (low E) and turn its peg slowly.' : 'Turn on the mic, then pluck string 6.', 'info');
+  };
+
+  /* ---------------------------------------------------------------- quiz */
+  steps.quiz = function (el, s, api) {
+    var q = ui.el('<div class="grid"><p class="steptext lq"><b>' + ui.safeHTML(s.q || '') + '</b></p><div class="options"></div><p class="explain lexplain"></p></div>');
+    var box = q.querySelector('.options');
+    var answered = false;
+    (s.options || []).forEach(function (o, i) {
+      var b = ui.el('<button class="opt">' + ui.safeHTML(String(o)) + '</button>');
+      b.addEventListener('click', function () {
+        if (answered) return;
+        answered = true;
+        var ok = i === s.answer;
+        b.classList.add(ok ? 'ok' : 'bad');
+        if (!ok && box.children[s.answer]) box.children[s.answer].classList.add('ok');
+        Array.prototype.forEach.call(box.children, function (c) { c.setAttribute('aria-disabled', 'true'); });
+        api.setFeedback(ok ? 'Correct!' : 'Not this time.', ok ? 'ok' : 'bad');
+        if (s.explain) q.querySelector('.explain').innerHTML = ui.safeHTML(s.explain);
+        api.done(ok ? 1 : 0);
+      });
+      box.appendChild(b);
+    });
+    el.appendChild(q);
+  };
+
+  /* ---------------------------------------------------------------- ear */
+  var QUALITY = { major: '', minor: 'm', dim: 'dim', aug: 'aug', sus2: 'sus2', sus4: 'sus4', '7': '7', maj7: 'maj7', m7: 'm7' };
+  var QUALITY_LABEL = { major: 'Major', minor: 'Minor', dim: 'Diminished', aug: 'Augmented', sus2: 'Sus2', sus4: 'Sus4', '7': 'Dominant 7th', maj7: 'Major 7th', m7: 'Minor 7th' };
+  var OPEN_LABEL = { E2: 'Low E (6th string)', A2: 'A (5th string)', D3: 'D (4th string)', G3: 'G (3rd string)', B3: 'B (2nd string)', E4: 'High e (1st string)' };
+  var ROMAN = { i: 0, ii: 1, iii: 2, iv: 3, v: 4, vi: 5, vii: 6 };
+  var MAJ = [0, 2, 4, 5, 7, 9, 11];
+  /* 'bVII' -> {root pc offset, minor} */
+  function parseRoman(rn) {
+    var m = /^([b#♭♯]?)([ivIV]+)(°|o|dim|7|maj7|m7)?$/.exec(rn.trim());
+    if (!m) return null;
+    var base = ROMAN[m[2].toLowerCase()]; if (base === undefined) return null;
+    var off = MAJ[base] + (m[1] === 'b' || m[1] === '♭' ? -1 : m[1] === '#' || m[1] === '♯' ? 1 : 0);
+    var minor = m[2] === m[2].toLowerCase();
+    var q = m[3] === '°' || m[3] === 'o' || m[3] === 'dim' ? 'dim' : minor ? 'm' : '';
+    if (m[3] === '7') q = minor ? 'm7' : '7';
+    return { off: off, q: q };
+  }
+  steps.parseRoman = parseRoman;
+  function romanLabel(it) { return it.split('-').map(function (x) { return x.replace(/^b/, '♭').replace(/^#/, '♯'); }).join(' – '); }
+  steps.ear = function (el, s, api) {
+    var mode = s.mode || 'interval';
+    var items = s.items && s.items.length ? s.items : (mode === 'interval' ? ['M3', 'P5', 'P8'] : mode === 'quality' ? ['major', 'minor'] : mode === 'note' ? ['E2', 'A2', 'D3'] : ['I-IV-V-I', 'I-V-vi-IV']);
+    var count = s.count || 8, n = 0, right = 0, answered = false, q = null, played = false;
+    var box = ui.el('<div class="grid"><div class="row lsctl">' + btn('Play', 'primary', 'playtri') + '<span class="tally"><span>Question <b class="en">1</b> of ' + count + '</span><span class="muted">Correct: <b class="ec">0</b></span></span></div><div class="options lear"></div></div>');
+    el.appendChild(box);
+    var opts = box.querySelector('.options');
+    var playB = box.querySelector('.lsctl .btn');
+    function label(it) {
+      if (mode === 'interval') return (T().INTERVAL_BY_ID[it] || { name: it }).name;
+      if (mode === 'quality') return QUALITY_LABEL[it] || it;
+      if (mode === 'note') return OPEN_LABEL[it] || it;
+      return romanLabel(it);
+    }
+    function soundEvents(evs, bpm, beats) {
+      demoFor((beats * 60 / bpm + 2.5) * 1000);
+      PA.audio.playEvents(evs, bpm, { totalBeats: beats });
+    }
+    function make() {
+      var it = pick(items);
+      if (mode === 'interval') {
+        var iv = T().INTERVAL_BY_ID[it], root = 45 + rnd(14), top = root + (iv ? iv.semis : 0);
+        return { answer: it, play: function () { soundEvents([{ t: 0, d: 1, notes: [{ midi: root }] }, { t: 1, d: 1.2, notes: [{ midi: top }] }, { t: 2.6, d: 1.6, notes: [{ midi: root }, { midi: top }] }], 80, 4.2); } };
+      }
+      if (mode === 'quality') {
+        var root2 = pick(['C', 'D', 'E', 'G', 'A']), sym = root2 + (QUALITY[it] !== undefined ? QUALITY[it] : it);
+        var v = voicing(sym) || voicing('C'), notes = ui.voicingNotes(v);
+        return { answer: it, play: function () {
+          var evs = notes.map(function (nt, i) { return { t: i * 0.5, d: 3, notes: [nt] }; });
+          evs.push({ t: notes.length * 0.5 + 0.5, d: 2.5, notes: notes, strum: 'D' });
+          soundEvents(evs, 120, notes.length * 0.5 + 3);
+        } };
+      }
+      if (mode === 'note') {
+        var m = T().parsePitch(it);
+        if (m === null) m = 52;
+        return { answer: it, play: function () { soundEvents([{ t: 0, d: 2.5, notes: [{ midi: m }] }], 60, 2.5); } };
+      }
+      // progression: in an open-chord friendly major key
+      var key = pick(['C', 'G', 'D', 'A', 'E']), kpc = T().pcOf(key);
+      var flats = /b/.test(it);
+      var chords = it.split('-').map(function (rn) {
+        var r = parseRoman(rn); if (!r) return key;
+        return T().pcName(kpc + r.off, flats) + r.q;
+      });
+      return { answer: it, play: function () {
+        var evs = [];
+        chords.forEach(function (c, i) {
+          var v = voicing(c) || voicing(key); var ns = ui.voicingNotes(v);
+          evs.push({ t: i * 2, d: 1, notes: ns, strum: 'D' }, { t: i * 2 + 1, d: 0.5, notes: ns, strum: 'D' }, { t: i * 2 + 1.5, d: 0.5, notes: ns, strum: 'U' });
+        });
+        soundEvents(evs, 96, chords.length * 2 + 1);
+      } };
+    }
+    function ask() {
+      if (n >= count) {
+        opts.innerHTML = '';
+        setBtn(playB, 'Again', 'restart');
+        api.done(right / count);
+        api.setFeedback('Finished: ' + right + ' of ' + count + ' correct.', right / count >= 0.7 ? 'ok' : 'bad');
+        return;
+      }
+      q = make(); answered = false;
+      box.querySelector('.en').textContent = n + 1;
+      opts.innerHTML = '';
+      items.forEach(function (it) {
+        var b = ui.el('<button class="opt">' + ui.esc(label(it)) + '</button>');
+        b.addEventListener('click', function () {
+          if (answered) return;
+          if (!played) { api.setFeedback('Press Play first and listen.', 'info'); return; }
+          answered = true;
+          var ok = it === q.answer;
+          b.classList.add(ok ? 'ok' : 'bad');
+          if (!ok) Array.prototype.forEach.call(opts.children, function (c, k) { if (items[k] === q.answer) c.classList.add('ok'); });
+          if (ok) right++;
+          box.querySelector('.ec').textContent = right;
+          api.setFeedback(ok ? 'Correct!' : 'It was ' + label(q.answer) + '.', ok ? 'ok' : 'bad');
+          n++;
+          api.timeout(function () { ask(); if (n < count) q.play(); }, ok ? 900 : 1900);
+        });
+        opts.appendChild(b);
+      });
+    }
+    playB.addEventListener('click', function () {
+      if (n >= count) { n = 0; right = 0; box.querySelector('.ec').textContent = 0; setBtn(playB, 'Play', 'playtri'); ask(); }
+      played = true; setBtn(playB, 'Play again', 'playtri');
+      if (q) q.play();
+    });
+    api.cleanup(demoEnd);
+    el.__test = { answer: function () { return q && n < count ? q.answer : null; }, items: items };
+    ask();
+    api.setFeedback('Press Play, listen, then choose.', 'info');
+  };
+
+  /* ---------------------------------------------------------------- improv */
+  steps.improv = function (el, s, api) {
+    var sc = T().parseScale(s.scale || 'A minor pentatonic');
+    var backing = (s.backing || ['Am', 'G', 'F', 'G']).slice();
+    var bpm = s.bpm || 80, bars = s.bars || backing.length * 2;
+    var pcs = sc ? sc.intervals.map(function (i) { return (sc.rootPc + i) % 12; }) : [];
+    var fr = s.frets || [0, 12];
+    var from = s.frets ? Math.max(0, fr[0] - 1) : 0, to = s.frets ? Math.max(fr[1] + 1, from + 5) : 15;
+    if (from <= 1) from = 0;
+    var names = sc ? T().scaleNoteNames(sc) : [];
+    var box = ui.el('<div class="grid"><p class="lscaleinfo"><b>' + ui.esc(s.scale) + '</b>: ' + names.map(function (x, i) { return i === 0 ? '<b class="lroot">' + ui.esc(x) + '</b>' : ui.esc(x); }).join(' ') + ' <span class="muted small">· orange = root</span></p>' +
+      '<div class="chips lslane">' + backing.map(function (c, i) { return '<span class="chip" data-i="' + i + '">' + ui.esc(c) + '</span>'; }).join('') + '</div>' +
+      '<div class="row lsctl">' + btn('Start backing track', 'primary', 'playtri') + tempoPill(bpm) + '<span class="small muted lbar"></span></div></div>');
+    el.appendChild(box);
+    micBar(api, box.querySelector('.lsctl'));
+    var fb = makeFretboard(el, api, { from: from, to: to, labels: 'names' });
+    var marks = [];
+    for (var st = 6; st >= 1; st--) for (var f = from; f <= to; f++) {
+      var m = stdTuning()[6 - st] + f;
+      if (pcs.indexOf(pcOf(m)) >= 0 && (!s.frets || (f >= fr[0] && f <= fr[1]))) marks.push({ s: st, f: f, cls: pcOf(m) === (sc ? sc.rootPc : -1) ? 'root' : 'scale' });
+    }
+    fb.set(marks);
+    el.appendChild(ui.el('<p class="small muted">Not graded: just play. Notes you play light up – green inside the scale, red outside it. Headphones help the mic hear only you.</p>'));
+    var played = 0, inScale = 0;
+    api.onInput(function (e) {
+      if (e.type !== 'on') return;
+      played++;
+      var ok = pcs.indexOf(pcOf(e.midi)) >= 0; if (ok) inScale++;
+      var p = e.pos;
+      if (!p) { var ps = G().positionsOf(e.midi, { from: from, to: to }); p = ps.filter(function (x) { return marks.some(function (mm) { return mm.s === x.s && mm.f === x.f; }); })[0] || ps[0]; }
+      if (p) fb.flash(p.s, p.f, ok ? 'good' : 'bad', 350);
+    });
+    var ctl = null, b = box.querySelector('.lsctl .btn');
+    function stop() {
+      if (ctl) { ctl.stop(); ctl = null; }
+      setBtn(b, 'Start backing track', 'playtri');
+      Array.prototype.forEach.call(box.querySelectorAll('.lslane .chip'), function (c) { c.classList.remove('on'); });
+      box.querySelector('.lbar').textContent = played ? 'You played ' + played + ' notes, ' + Math.round(inScale / played * 100) + '% inside the scale.' : '';
+    }
+    b.addEventListener('click', function () {
+      if (ctl) { stop(); return; }
+      played = 0; inScale = 0;
+      setBtn(b, 'Stop', 'stop');
+      var evs = [], pat = 'D-DU-UDU';
+      for (var bar = 0; bar < bars; bar++) {
+        var c = backing[bar % backing.length], v = voicing(c);
+        if (!v) continue;
+        var ns = ui.voicingNotes(v);
+        for (var k = 0; k < 8; k++) { var ch = pat.charAt(k); if (ch === '-') continue; evs.push({ t: bar * 4 + k * 0.5, d: 0.5, notes: ns, strum: ch, vel: 0.4, bar: bar }); }
+        evs.push({ t: bar * 4, d: 4, notes: [{ midi: v.midis[0] - (v.midis[0] >= 52 ? 12 : 0) }], vel: 0.55, bar: bar, bass: true });
+      }
+      // the mic stays open while the backing plays: improv is not graded, and the echo filter skips the app's own notes
+      ctl = PA.audio.playEvents(evs, bpm, {
+        totalBeats: bars * 4,
+        onEvent: function (ev, i, on) {
+          if (!on || !ev.bass) return;
+          Array.prototype.forEach.call(box.querySelectorAll('.lslane .chip'), function (x) { x.classList.toggle('on', +x.getAttribute('data-i') === ev.bar % backing.length); });
+          box.querySelector('.lbar').textContent = 'Bar ' + (ev.bar + 1) + ' of ' + bars;
+        },
+        onEnd: function () { ctl = null; stop(); }
+      });
+      var metro = new PA.audio.Metronome({ bpm: bpm, beats: 4, volume: 0.15 });
+      metro.start(ctl.startTime);
+      var origStop = ctl.stop;
+      ctl.stop = function () { metro.stop(); origStop(); };
+      api.timeout(function () { metro.stop(); }, (bars * 4 * 60 / bpm + 0.5) * 1000);
+    });
+    api.cleanup(function () { if (ctl) ctl.stop(); });
+    api.done(null, { quiet: true });
+  };
+
+  /* ---------------------------------------------------------------- song */
+  steps.song = function (el, s, api) {
+    var song = (PA.songs || []).filter(function (x) { return x.id === s.songId; })[0];
+    if (!song) { el.appendChild(ui.el('<p class="muted">This song is not in the library yet.</p>')); api.done(null); return; }
+    var rec = PA.store.song(song.id);
+    var lv = song.level ? 'Level ' + song.level : '';
+    var box = ui.el('<div class="card lsong"><div class="lsongart" aria-hidden="true">' + ui.icon('songs', 30) + '</div><div class="grid"><div><h3>' + ui.esc(song.title) + '</h3>' +
+      '<p class="muted small">' + ui.esc([song.composer || 'Traditional', lv, song.key, song.bpm ? song.bpm + ' bpm' : ''].filter(Boolean).join(' · ')) + '</p>' +
+      (song.about ? '<p class="small">' + ui.esc(song.about) + '</p>' : '') +
+      (rec ? '<p class="small">' + ui.stars(rec.stars || 0) + ' Best ' + Math.round((rec.best || 0) * 100) + '% · played ' + (rec.plays || 0) + '×</p>' : '') + '</div>' +
+      '<div class="row">' + btn('Practise this song', 'primary', 'playtri') + '</div></div></div>');
+    el.appendChild(box);
+    box.querySelector('.btn').addEventListener('click', function () { api.openSong(song.id); });
+    // back from practice: completed when the song was played through (plays went up), or a result was handed back
+    var ret = ui.state.songReturn, res = ui.state.songResult;
+    ui.state.songReturn = null;
+    var after = PA.store.song(song.id);
+    if (res && res.songId === song.id) {
+      ui.state.songResult = null;
+      api.done(res.acc !== undefined ? res.acc : Math.max(0.34, (res.stars || 0) / 3));
+      api.setFeedback('Song finished' + (res.stars ? ' with ' + res.stars + ' star' + (res.stars === 1 ? '' : 's') : '') + '. Well done!', 'ok');
+    } else if (ret && ret.songId === song.id && after && (after.plays || 0) > (ret.plays || 0)) {
+      api.done(after.best !== undefined ? Math.max(after.best, (after.stars || 0) / 3) : 1);
+      api.setFeedback('Song played through. Well done!', 'ok');
+    } else {
+      api.setFeedback('Play it once in practice mode to complete this step.', 'info');
+      selfCheck(api, el, 'I played the song');
+    }
+  };
+})();
+
+</script>
+<script>/* ui-learn.js */
+/* Keystone Guitar — home (learning path) and the lesson player */
+(function () {
+  'use strict';
+  var PA = (window.PA = window.PA || {});
+  var ui = PA.ui;
+
+  function curriculum() {
+    var c = PA.curriculum || { levels: [], lessons: [] };
+    return { levels: c.levels || [], lessons: c.lessons || [] };
+  }
+  function lessonsOf(level) { return curriculum().lessons.filter(function (l) { return l.level === level; }); }
+  function lessonById(id) { return curriculum().lessons.filter(function (l) { return l.id === id; })[0] || null; }
+  function isDone(l) { return !!(PA.store.lesson(l.id) || {}).done; }
+  function nextLesson() {
+    var all = curriculum().lessons;
+    for (var i = 0; i < all.length; i++) if (!isDone(all[i])) return all[i];
+    return all[all.length - 1] || null;
+  }
+  function lessonAfter(id) {
+    var all = curriculum().lessons;
+    for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i + 1] || null;
+    return null;
+  }
+  function levelInfo(n) { return curriculum().levels.filter(function (l) { return l.level === n; })[0] || { level: n, name: 'Level ' + n }; }
+  ui.lessonById = lessonById;
+  ui.nextLesson = nextLesson;
+
+  /* daily-minutes ring (white on the amber hero) */
+  function ring(minutes, goal) {
+    var f = Math.min(1, minutes / Math.max(1, goal));
+    var r = 48, c = 2 * Math.PI * r;
+    return '<svg class="ring" viewBox="0 0 120 120" role="img" aria-label="' + Math.floor(minutes) + ' of ' + goal + ' minutes practised today">' +
+      '<circle cx="60" cy="60" r="' + r + '" fill="none" stroke="rgba(255,255,255,.3)" stroke-width="12"/>' +
+      (f > 0 ? '<circle cx="60" cy="60" r="' + r + '" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-dasharray="' + (c * f).toFixed(1) + ' ' + c.toFixed(1) + '" transform="rotate(-90 60 60)"/>' : '') +
+      '<text x="60" y="60" text-anchor="middle" fill="#fff" font-family="Bricolage Grotesque,sans-serif" font-weight="700" font-size="30">' + Math.floor(minutes) + '</text>' +
+      '<text x="60" y="81" text-anchor="middle" fill="#fff" opacity=".85" font-family="Inter,sans-serif" font-size="12">of ' + goal + ' min</text></svg>';
+  }
+
+  /* ---------------- HOME ---------------- */
+  PA.views.home = {
+    render: function (el) {
+      ui.setTop('<h1>Learn</h1>');
+      var c = curriculum(), d = PA.store.data(), st = PA.store.settings();
+      var nl = nextLesson();
+      var doneCount = c.lessons.filter(isDone).length;
+      var starCount = c.lessons.reduce(function (s, l) { return s + ((PA.store.lesson(l.id) || {}).stars || 0); }, 0);
+      var allDone = doneCount === c.lessons.length && c.lessons.length > 0;
+      var curLevel = nl ? nl.level : 1;
+      var lv = levelInfo(curLevel);
+      var tuned = st.tunerDone === PA.store.today();
+      var nlRec = nl ? PA.store.lesson(nl.id) : null;
+      var html = '';
+      if (!c.lessons.length) html += '<div class="callout warn">Lessons are still loading.</div>';
+      html += '<section class="hero lhero"><div><p class="lheyebrow">' + (allDone ? 'Course complete · replay any lesson' : 'Level ' + curLevel + ' · ' + ui.esc(lv.name)) + '</p>' +
+        '<h2>' + (nl ? ui.esc(nl.title) : 'Welcome') + '</h2>' +
+        '<p class="lhsum">' + (nl ? ui.esc(nl.summary || '') : '') + (nl ? ' <span class="lhmin">' + (nl.minutes || 5) + ' min</span>' : '') + '</p>' +
+        '<div class="row"><button class="btn primary" id="cont">' + ui.icon('playtri') + (allDone ? 'Play it again' : doneCount ? 'Continue' : 'Start your first lesson') + '</button>' +
+        (tuned ? '<a class="btn lhghost" href="#songs">' + ui.icon('songs') + 'Songs</a>'
+          : '<a class="btn lhghost" href="#tuner" id="tunefirst">' + ui.icon('tuner') + 'Tune up first</a>') +
+        '</div></div>' +
+        '<div class="lhring">' + ring(PA.store.minutesToday(), st.dailyGoal || 15) + '<span>today</span></div></section>';
+      html += '<div class="stats"><div class="stat"><b>' + PA.store.streak() + '</b><span>day streak</span></div><div class="stat"><b>' + (d.xp || 0) + '</b><span>XP earned</span></div>' +
+        '<div class="stat"><b>' + doneCount + '<small class="lof"> / ' + c.lessons.length + '</small></b><span>lessons done</span></div><div class="stat"><b>' + starCount + '</b><span>stars</span></div></div>';
+      html += '<h2 class="lpathh">Your path to mastery</h2><p class="muted">Ten levels, from your first open string to playing anywhere on the neck. Lessons are in order, but you can open any lesson at any time.</p>';
+      html += '<div class="lpath">';
+      c.levels.forEach(function (lvl) {
+        var ls = lessonsOf(lvl.level);
+        var nDone = ls.filter(isDone).length;
+        var state = nDone === ls.length && ls.length ? 'done' : lvl.level === curLevel ? 'cur' : lvl.level > curLevel ? 'locked' : '';
+        var pct = ls.length ? Math.round(nDone / ls.length * 100) : 0;
+        html += '<section class="level ' + state + '" id="lv' + lvl.level + '" style="--lvc:' + ui.esc(lvl.color || '#6b5f58') + '">' +
+          '<div class="lvnum" aria-hidden="true"><span>' + (lvl.level === 10 ? 'M' : lvl.level) + '</span></div><div>' +
+          '<div class="lvhead"><h3>' + ui.esc(lvl.name) + '</h3><span class="pill">' + nDone + ' / ' + ls.length + '</span></div>' +
+          '<p class="muted lvtag">' + ui.esc(lvl.tagline || '') + '</p>' +
+          '<div class="lvbar" aria-hidden="true"><i style="width:' + pct + '%"></i></div>' +
+          (lvl.skills && lvl.skills.length ? '<p class="small muted lvskills">' + lvl.skills.map(ui.esc).join(' · ') + '</p>' : '') +
+          '<div class="lessons">' + ls.map(function (l, i) {
+            var r = PA.store.lesson(l.id) || {};
+            var isNext = nl && nl.id === l.id && !allDone;
+            return '<button class="lesson' + (r.done ? ' done' : '') + (isNext ? ' next' : '') + '" data-l="' + ui.esc(l.id) + '" aria-label="' + ui.esc('Lesson ' + (i + 1) + ': ' + l.title + (r.done ? ', done, ' + r.stars + ' stars' : '')) + '">' +
+              '<span class="n">' + (r.done ? ui.icon('check', 18) : i + 1) + '</span><span><b>' + ui.esc(l.title) + '</b><small>' +
+              (r.done ? ui.stars(r.stars) : (isNext ? 'Up next · ' : '') + (l.minutes || 5) + ' min') + '</small></span></button>';
+          }).join('') + '</div></div></section>';
+      });
+      html += '</div>';
+      el.innerHTML = html;
+      var cb = el.querySelector('#cont');
+      if (cb) cb.addEventListener('click', function () { if (nl) openLesson(allDone ? c.lessons[0].id : nl.id); });
+      ui.$$('[data-l]', el).forEach(function (b) { b.addEventListener('click', function () { openLesson(b.getAttribute('data-l')); }); });
+      this.off = PA.store.onChange(function () { /* stats change while on this page (minutes): refresh the ring only */
+        var r = el.querySelector('.lhring');
+        if (r) r.innerHTML = ring(PA.store.minutesToday(), PA.store.settings().dailyGoal || 15) + '<span>today</span>';
+      });
+    },
+    leave: function () { if (this.off) this.off(); this.off = null; }
+  };
+
+  function openLesson(id, resume) {
+    ui.state.lessonId = id;
+    ui.state.lessonResume = resume || null;
+    PA.store.setSetting('lastLesson', id);
+    ui.go('lesson');
+  }
+  ui.openLesson = openLesson;
+
+  /* ---------------- LESSON PLAYER ---------------- */
+  /* Step engines live in ui-steps.js: PA.steps[type](stepEl, step, api). The api:
+       api.done(acc, {self})   acc 0..1 = graded result (mic / tap evidence), null = finished but ungraded;
+                               {self:true} = the learner marked it themselves (no evidence; caps the lesson at 2 stars)
+       api.setFeedback(msg, kind)  kind: ok | bad | info | ''
+       api.onInput(f) api.onFrame(f) api.onPitch(f) api.onLevel(f) api.onStatus(f)   auto-unsubscribed on leave
+       api.cleanup(f) api.timeout(f, ms) api.interval(f, ms)                          auto-cleared on leave
+       api.openSong(id)   api.lesson  api.step  api.index  api.level  api.isDone()  api.alive()            */
+  var GRADED = { play: 1, chord: 1, changes: 1, strum: 1, rhythm: 1, find: 1, fretNote: 1, scale: 1, tune: 1, quiz: 1, ear: 1, song: 1 };
+
+  PA.views.lesson = {
+    full: true, focus: true,
+    render: function (el) {
+      var lesson = lessonById(ui.state.lessonId);
+      if (!lesson) { setTimeout(function () { ui.go('home'); }, 0); return; }
+      var steps = lesson.steps || [];
+      var resume = ui.state.lessonResume; ui.state.lessonResume = null;
+      var idx = resume ? resume.idx : 0;
+      var scores = resume ? resume.scores : [];   // per step: {acc, self} | null (ungraded) | undefined (not reached)
+      var lv = levelInfo(lesson.level);
+      el.innerHTML = '<div class="lp lsp" style="--lvc:' + ui.esc(lv.color || '#d2590c') + '"><div class="lphead"><button class="btn icon ghost" id="lpx" aria-label="Close lesson">' + ui.icon('close') + '</button>' +
+        '<div class="lphtitle"><span class="small muted lphlv">Level ' + lesson.level + ' · ' + ui.esc(lv.name) + '</span><b>' + ui.esc(lesson.title) + '</b></div>' +
+        '<div class="bar" role="progressbar" aria-label="Lesson progress" aria-valuemin="0" aria-valuemax="' + steps.length + '" id="lpbarw"><i id="lpbar" style="width:0"></i></div><span class="small muted lpn" id="lpn"></span><span id="lpchip"></span></div>' +
+        '<div class="lpbody" id="lpbody"></div>' +
+        '<div class="lpfoot"><button class="btn ghost" id="lpback" aria-label="Previous step">' + ui.icon('back') + '<span>Back</span></button><button class="btn ghost" id="lpskip">Skip</button>' +
+        '<span class="feedback" id="lpfb" role="status" aria-live="polite"></span><button class="btn primary" id="lpnext" disabled>Continue</button></div></div>';
+      var body = el.querySelector('#lpbody'), fbk = el.querySelector('#lpfb'), next = el.querySelector('#lpnext');
+      var backBtn = el.querySelector('#lpback'), skipBtn = el.querySelector('#lpskip');
+      var chipHost = el.querySelector('#lpchip');
+      var self = this;
+      function chip() {
+        var s = PA.input.state, on = s.mic.status === 'on';
+        chipHost.innerHTML = '<button class="inchip' + (on || s.midi.status === 'on' ? ' live' : '') + '" aria-label="Microphone and input settings">' + ui.icon(on ? 'mic' : s.midi.status === 'on' ? 'midi' : 'mic', 18) + '<span class="dot"></span>' +
+          (on ? '<span class="meter"><i id="lpChipMeter"></i></span>' : '<span class="lpchiplbl">Mic off</span>') + '</button>';
+        chipHost.firstChild.addEventListener('click', ui.openInputPanel);
+      }
+      chip();
+      this.offs = [PA.input.onStatus(chip), PA.input.onLevel(function (rms) { var m = el.querySelector('#lpChipMeter'); if (m) m.style.width = Math.min(100, rms * 300) + '%'; })];
+
+      var cleanups = [], stepDone = false, stepRes = null, token = 0;
+      function teardown() {
+        token++;
+        var cs = cleanups; cleanups = [];
+        cs.forEach(function (f) { try { f(); } catch (e) { console.error(e); } });
+        if (PA.audio) PA.audio.allOff();
+        PA.input.setDemoPlaying(false);
+      }
+      this.teardown = teardown;
+      function feedback(msg, kind) { fbk.innerHTML = msg ? ui.safeHTML(msg) : ''; fbk.className = 'feedback ' + (kind || ''); }
+
+      function show(i) {
+        teardown();
+        idx = Math.max(0, i);
+        if (idx >= steps.length) { finish(); return; }
+        var s = steps[idx], my = token;
+        stepDone = false; stepRes = undefined;
+        el.querySelector('#lpbar').style.width = (idx / steps.length * 100) + '%';
+        el.querySelector('#lpbarw').setAttribute('aria-valuenow', idx);
+        el.querySelector('#lpn').textContent = (idx + 1) + ' / ' + steps.length;
+        next.disabled = true; next.textContent = idx === steps.length - 1 ? 'Finish' : 'Continue';
+        backBtn.style.visibility = idx > 0 ? 'visible' : 'hidden';
+        var graded = !!GRADED[s.type];
+        skipBtn.style.visibility = graded ? 'visible' : 'hidden';
+        feedback('');
+        var card = document.createElement('div');
+        card.className = 'stepcard st-' + s.type;
+        card.innerHTML = (s.title ? '<h2>' + ui.esc(s.title) + '</h2>' : (idx === 0 ? '<h2>' + ui.esc(lesson.title) + '</h2>' : '')) +
+          (s.text ? '<p class="steptext">' + ui.safeHTML(s.text) + '</p>' : '');
+        var sb = document.createElement('div'); sb.className = 'stepbody';
+        card.appendChild(sb);
+        body.innerHTML = ''; body.appendChild(card); body.scrollTop = 0;
+        function alive() { return my === token; }
+        function track(off) { cleanups.push(off); return off; }
+        var api = {
+          lesson: lesson, step: s, index: idx, level: lesson.level, body: sb, card: card,
+          alive: alive,
+          isDone: function () { return stepDone; },
+          setFeedback: function (m, k) { if (alive()) feedback(m, k); },
+          feedback: function (m, k) { if (alive()) feedback(m, k); },
+          done: function (acc, opts) {
+            if (!alive()) return;
+            opts = opts || {};
+            var res = acc === null || acc === undefined ? null : { acc: Math.max(0, Math.min(1, acc)), self: !!opts.self };
+            // keep the best evidence result if a step is done more than once
+            if (stepDone && stepRes && res) {
+              if (stepRes.self && !res.self) stepRes = res;
+              else if (stepRes.self === res.self && res.acc > stepRes.acc) stepRes = res;
+            } else if (!(stepDone && stepRes && !res)) stepRes = res;
+            stepDone = true;
+            next.disabled = false;
+            if (res && !opts.quiet) try { next.focus({ preventScroll: true }); } catch (e) { }
+          },
+          onInput: function (f) { return track(PA.input.subscribe(f)); },
+          onFrame: function (f) { return track(PA.input.onFrame(f)); },
+          onPitch: function (f) { return track(PA.input.onPitch(f)); },
+          onLevel: function (f) { return track(PA.input.onLevel(f)); },
+          onStatus: function (f) { return track(PA.input.onStatus(f)); },
+          cleanup: function (f) { cleanups.push(f); },
+          timeout: function (f, ms) { var t = setTimeout(function () { if (alive()) f(); }, ms); cleanups.push(function () { clearTimeout(t); }); return t; },
+          interval: function (f, ms) { var t = setInterval(function () { if (alive()) f(); }, ms); cleanups.push(function () { clearInterval(t); }); return t; },
+          openSong: function (songId) {
+            var rec = PA.store.song(songId);
+            ui.state.lessonReturn = { id: lesson.id, idx: idx, scores: scores.slice(), songId: songId, plays: rec ? rec.plays || 0 : 0 };
+            ui.state.songId = songId;
+            ui.state.songResult = null;
+            ui.go('practice');
+          }
+        };
+        var engine = PA.steps && PA.steps[s.type];
+        if (!engine) { sb.innerHTML = '<p class="muted">This kind of step is not available yet.</p>'; api.done(null); return; }
+        try { engine(sb, s, api); }
+        catch (e) { console.error(e); sb.innerHTML = '<div class="callout warn">This step could not load: ' + ui.esc(e.message) + '</div>'; api.done(null); }
+        if (!graded && !stepDone) api.done(null, { quiet: true });
+      }
+      function finish() {
+        teardown();
+        var ev = [], selfCount = 0;
+        scores.forEach(function (r) { if (!r) return; if (r.self) selfCount++; else ev.push(r.acc); });
+        var acc = ev.length ? ev.reduce(function (a, b) { return a + b; }, 0) / ev.length : (selfCount ? 0.75 : 1);
+        var stars = acc >= 0.9 ? 3 : acc >= 0.7 ? 2 : 1;
+        if (selfCount && stars > 2) stars = 2;
+        var xp = lesson.xp || 10;
+        var first = PA.store.completeLesson(lesson.id, stars, acc, xp);
+        var nx = lessonAfter(lesson.id);
+        var levelDone = lessonsOf(lesson.level).every(isDone) && (!nx || nx.level !== lesson.level);
+        el.querySelector('#lpbar').style.width = '100%';
+        el.querySelector('#lpn').textContent = 'Done';
+        feedback('');
+        el.querySelector('.lpfoot').style.display = 'none';
+        var tip = selfCount ? 'You marked ' + selfCount + ' exercise' + (selfCount > 1 ? 's' : '') + ' yourself. Turn on the microphone so the app can check you, and earn three stars.'
+          : stars < 3 && ev.length ? 'Score 90% or more for three stars.' : '';
+        body.innerHTML = '<div class="stepcard done-screen"><div class="bigstars">' + ui.stars(stars).replace(/class="stars"/, '') + '</div>' +
+          '<h2>' + (levelDone ? 'Level ' + lesson.level + ' complete!' : 'Lesson complete') + '</h2>' +
+          '<p class="muted">' + ui.esc(lesson.title) + '</p>' +
+          '<div class="ldstats">' + (ev.length ? '<div><b>' + Math.round(acc * 100) + '%</b><span>accuracy</span></div>' : '') +
+          '<div><b>+' + (first ? xp : Math.round(xp / 4)) + '</b><span>XP</span></div><div><b>' + PA.store.streak() + '</b><span>day streak</span></div></div>' +
+          (tip ? '<p class="small muted">' + ui.esc(tip) + '</p>' : '') +
+          '<div class="row ldbtns">' + (nx ? '<button class="btn primary" id="lnext">' + ui.icon('playtri') + '<span>Next: ' + ui.esc(nx.title) + '</span></button>' : '') +
+          '<button class="btn" id="lagain">' + ui.icon('restart') + 'Repeat</button><button class="btn" id="lhome">Back to path</button></div></div>';
+        if (nx) body.querySelector('#lnext').addEventListener('click', function () { openLesson(nx.id); });
+        body.querySelector('#lagain').addEventListener('click', function () { el.querySelector('.lpfoot').style.display = ''; scores = []; show(0); });
+        body.querySelector('#lhome').addEventListener('click', function () { ui.go('home'); });
+        var nb = body.querySelector('#lnext') || body.querySelector('#lhome');
+        try { nb.focus({ preventScroll: true }); } catch (e) { }
+      }
+      next.addEventListener('click', function () {
+        if (!stepDone) return;
+        scores[idx] = stepRes === undefined ? null : stepRes;
+        show(idx + 1);
+      });
+      skipBtn.addEventListener('click', function () { scores[idx] = { acc: 0, self: false, skipped: true }; show(idx + 1); });
+      backBtn.addEventListener('click', function () { if (idx > 0) show(idx - 1); });
+      el.querySelector('#lpx').addEventListener('click', function () { ui.go('home'); });
+      this.keyHandler = function (e) {
+        if (e.key === 'Enter' && !next.disabled && el.querySelector('.lpfoot').style.display !== 'none' &&
+          !/input|textarea|select|button/i.test(e.target.tagName)) { e.preventDefault(); next.click(); }
+      };
+      window.addEventListener('keydown', this.keyHandler);
+      // back from a song step in practice mode
+      var ret = ui.state.lessonReturn;
+      if (ret && ret.id === lesson.id) { ui.state.lessonReturn = null; scores = ret.scores || []; ui.state.songReturn = ret; show(ret.idx); }
+      else show(idx);
+    },
+    leave: function () {
+      if (this.teardown) this.teardown();
+      (this.offs || []).forEach(function (f) { f(); });
+      this.offs = [];
+      if (this.keyHandler) window.removeEventListener('keydown', this.keyHandler);
+    }
+  };
+})();
+
+</script>
 
 
+<script>/* ui-chords.js */
+/* Keystone Guitar — chord library (#chords): categories, search, any root x quality, voicing browser,
+   strum / arpeggio, "Check my chord" with the microphone, chord finder, capo helper */
+(function () {
+  'use strict';
+  var PA = (window.PA = window.PA || {});
+  var ui = PA.ui;
 
+  var ROOTS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+  var EASY = ['C', 'A', 'G', 'E', 'D', 'Am', 'Em', 'Dm', 'E7', 'A7', 'D7', 'G7', 'C7', 'B7', 'Am7', 'Em7', 'Dm7', 'Cmaj7', 'Fmaj7',
+    'Asus2', 'Asus4', 'Dsus2', 'Dsus4', 'Esus4', 'Cadd9', 'E5', 'A5', 'D5', 'Amaj7', 'Dmaj7', 'Gmaj7', 'Emaj7', 'A6', 'C6', 'G6', 'D6', 'E6'];
+  var st = { tab: 'common', sym: null, vi: 0, root: 'C', q: '', search: '', capo: 2, finder: [-1, -1, -1, -1, -1, -1] };
 
+  function tuningId() { return PA.store.settings().tuningId || 'standard'; }
+  function pretty(sym) {
+    return String(sym).replace(/^([A-G])#/, '$1♯').replace(/^([A-G])b/, '$1♭').replace(/\/([A-G])#/, '/$1♯').replace(/\/([A-G])b/, '/$1♭');
+  }
+  function prettyNote(n) { return String(n).replace(/^([A-G])##/, '$1𝄪').replace(/^([A-G])#/, '$1♯').replace(/^([A-G])bb/, '$1𝄫').replace(/^([A-G])b/, '$1♭'); }
+  function vlist(sym) { return PA.chordlib.voicings(sym, { tuning: tuningId() }); }
+  function firstV(sym) { return PA.chordlib.voicings(sym, { tuning: tuningId(), limit: 1 })[0] || null; }
 
+  /* "f#m7" -> "F#m7", "c minor" -> "Cm", "bb" -> "Bb"; returns a valid symbol or null */
+  function normalize(q) {
+    var s = String(q || '').trim().replace(/♯/g, '#').replace(/♭/g, 'b').replace(/\s+/g, ' ');
+    if (!s) return null;
+    s = s.replace(/\s*(major|maj)$/i, '').replace(/\s*(minor|min)$/i, 'm').replace(/\s+/g, '');
+    s = s.charAt(0).toUpperCase() + s.slice(1);
+    s = s.replace(/\/([a-g])/, function (_, l) { return '/' + l.toUpperCase(); });
+    s = s.replace(/^([A-G][#b]?)M(?=$|aj|7|9)/, '$1maj').replace(/^([A-G][#b]?)maj(?=$|\/)/, '$1');
+    var c = PA.theory.parseChord(s);
+    return c ? s : null;
+  }
 
+  var demoTimer = null;
+  function demoFor(ms) {
+    PA.input.setDemoPlaying(true);
+    clearTimeout(demoTimer);
+    demoTimer = setTimeout(function () { PA.input.setDemoPlaying(false); }, ms);
+  }
+  function strumV(v, dir) {
+    var notes = ui.voicingNotes(v, tuningId());
+    PA.audio.strum(notes, { dir: dir || 'D' });
+    demoFor(2200);
+  }
+
+  PA.views.chords = {
+    render: function (el) {
+      var self = this;
+      this.el = el; this.offs = [];
+      if (ui.state.chord) { var n = normalize(ui.state.chord) || ui.state.chord; st.sym = n; st.vi = 0; delete ui.state.chord; }
+      if (st.sym) detail(el, self); else library(el, self);
+    },
+    leave: function () {
+      (this.offs || []).forEach(function (f) { try { f(); } catch (e) { } });
+      this.offs = [];
+      clearTimeout(demoTimer); PA.input.setDemoPlaying(false);
+    },
+    open: function (sym) { st.sym = sym; st.vi = 0; this.rerender(); },
+    rerender: function () { this.leave(); this.el.innerHTML = ''; document.getElementById('main').scrollTop = 0; this.render(this.el); }
+  };
+  function view() { return PA.views.chords; }
+
+  /* ------------------------------------------------------------------ library */
+  function library(el, self) {
+    ui.setTop('<h1>Chords</h1>');
+    var tabs = [['common', 'Common']].concat(PA.chordlib.CATEGORIES.map(function (c) { return [c.id, c.name]; })).concat([['finder', 'Chord finder']]);
+    el.innerHTML =
+      '<div class="chfind">' +
+        '<label class="chsearch"><span class="sr">Find a chord</span>' + ui.icon('hint', 18) +
+        '<input type="search" id="csearch" placeholder="Find a chord: F#m7, Cadd9, G/B…" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + ui.esc(st.search) + '"></label>' +
+        '<div class="chpick" role="group" aria-label="Build any chord"><select id="croot" aria-label="Root">' + ROOTS.map(function (r) { return '<option value="' + r + '"' + (r === st.root ? ' selected' : '') + '>' + pretty(r) + '</option>'; }).join('') + '</select>' +
+        '<select id="cqual" aria-label="Chord type">' + PA.theory.CHORDS.map(function (c) { return '<option value="' + ui.esc(c.q) + '"' + (c.q === st.q ? ' selected' : '') + '>' + ui.esc(c.name) + '</option>'; }).join('') + '</select>' +
+        '<button class="btn primary" id="cgo">Show</button></div>' +
+      '</div>' +
+      '<div class="tabs" role="tablist" id="ctabs">' + tabs.map(function (t) { return '<button class="chip" role="tab" data-t="' + t[0] + '">' + (t[0] === 'finder' ? ui.icon('fret', 18) : '') + ui.esc(t[1]) + '</button>'; }).join('') + '</div>' +
+      '<div id="cbody"></div>';
+    var body = el.querySelector('#cbody'), cleanup = null;
+    function paintTabs() { ui.$$('#ctabs [data-t]', el).forEach(function (b) { var on = b.getAttribute('data-t') === st.tab && !st.search; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); }); }
+    function paint() {
+      if (cleanup) { cleanup(); cleanup = null; }
+      paintTabs();
+      if (st.search) { body.innerHTML = searchHTML(st.search); bindCards(body); return; }
+      if (st.tab === 'finder') { cleanup = finder(body); return; }
+      var syms, cat = PA.chordlib.CATEGORIES.filter(function (c) { return c.id === st.tab; })[0];
+      syms = cat ? cat.symbols : PA.chordlib.COMMON;
+      body.innerHTML = (cat ? '' : '<p class="muted small chlead">The chords you will meet in most songs. Tap one for all its shapes, to hear it, and to check it with your guitar.</p>') + gridHTML(syms, cat ? cat.tag : null);
+      bindCards(body);
+    }
+    self.offs.push(function () { if (cleanup) cleanup(); });
+    ui.$$('#ctabs [data-t]', el).forEach(function (b) {
+      b.addEventListener('click', function () { st.tab = b.getAttribute('data-t'); st.search = ''; el.querySelector('#csearch').value = ''; paint(); });
+    });
+    var inp = el.querySelector('#csearch');
+    inp.addEventListener('input', function () { st.search = inp.value.trim(); paint(); });
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { var n = normalize(inp.value); if (n) { inp.blur(); view().open(n); } } });
+    el.querySelector('#croot').addEventListener('change', function (e) { st.root = e.target.value; });
+    el.querySelector('#cqual').addEventListener('change', function (e) { st.q = e.target.value; });
+    el.querySelector('#cgo').addEventListener('click', function () { view().open(st.root + st.q); });
+    paint();
+  }
+  function card(sym, tag) {
+    var v = null;
+    if (tag) v = PA.chordlib.pick(sym, tag, { tuning: tuningId() });
+    if (!v) v = firstV(sym);
+    return '<button class="cdcard" data-sym="' + ui.esc(sym) + '" aria-label="' + ui.esc(PA.chordlib.name(sym)) + '">' +
+      (v ? ui.chordDiagram(v, { title: pretty(sym), size: 112 }) : '<b>' + ui.esc(pretty(sym)) + '</b>') +
+      '<small>' + ui.esc(PA.chordlib.name(sym)) + '</small></button>';
+  }
+  function gridHTML(syms, tag) { return '<div class="cdgrid">' + syms.map(function (s) { return card(s, tag); }).join('') + '</div>'; }
+  function bindCards(box) {
+    ui.$$('[data-sym]', box).forEach(function (b) { b.addEventListener('click', function () { view().open(b.getAttribute('data-sym')); }); });
+  }
+  function searchHTML(q) {
+    var n = normalize(q), out = [], seen = {};
+    function add(s) { if (!seen[s]) { seen[s] = 1; out.push(s); } }
+    if (n) add(n);
+    var all = PA.chordlib.COMMON.slice();
+    PA.chordlib.CATEGORIES.forEach(function (c) { all = all.concat(c.symbols); });
+    var ql = q.toLowerCase().replace(/♯/g, '#').replace(/♭/g, 'b');
+    all.forEach(function (s) { if (s.toLowerCase().indexOf(ql) === 0) add(s); });
+    // the typed root with other qualities ("F#" -> F#m, F#7 ...)
+    var r = /^([a-g])([#b]?)/i.exec(ql);
+    if (r && out.length < 12) {
+      var root = r[1].toUpperCase() + r[2];
+      ['', 'm', '7', 'm7', 'maj7', 'sus2', 'sus4', '5', 'add9'].forEach(function (qq) { if (PA.theory.parseChord(root + qq)) add(root + qq); });
+    }
+    if (!out.length) return '<div class="callout">No chord matches “' + ui.esc(q) + '”. Try a symbol like <b>Am</b>, <b>F#m7</b>, <b>Cadd9</b>, <b>Bb7</b> or <b>G/B</b>, or build one with the menus above.</div>';
+    return (n ? '' : '<p class="small muted chlead">Chords starting with “' + ui.esc(q) + '”</p>') + gridHTML(out.slice(0, 24));
+  }
+
+  /* ------------------------------------------------------------------ detail */
+  function detail(el, self) {
+    var sym = st.sym, info = PA.theory.parseChord(sym);
+    if (!info) { st.sym = null; library(el, self); return; }
+    var list = vlist(sym);
+    if (!list.length) { st.sym = null; library(el, self); ui.toast('No shapes found for ' + sym); return; }
+    if (st.vi >= list.length) st.vi = 0;
+    ui.setTop('<button class="btn ghost icon" id="cback" aria-label="Back to all chords">' + ui.icon('back') + '</button><h1>' + ui.esc(pretty(sym)) + '</h1>');
+    document.getElementById('cback').addEventListener('click', function () { st.sym = null; view().rerender(); });
+    var names = PA.theory.chordNoteNames(info).map(prettyNote);
+    var std = tuningId() === 'standard';
+    el.innerHTML =
+      '<div class="chhead"><div><div class="bigchord">' + ui.esc(pretty(sym)) + '</div><div class="muted">' + ui.esc(PA.chordlib.name(sym)) + ' · ' + ui.esc(names.join(' ')) + '</div></div>' +
+        '<div class="row chacts"><button class="btn primary" id="cstrum">' + ui.icon('speaker') + 'Strum it</button><button class="btn" id="carp">' + ui.icon('playtri') + 'Arpeggio</button>' +
+        '<button class="btn" id="ccheck" aria-pressed="false">' + ui.icon('mic') + 'Check my chord</button></div></div>' +
+      (std ? '' : '<p class="small muted">Shapes for ' + ui.esc(PA.guitar.TUNINGS[tuningId()] ? PA.guitar.TUNINGS[tuningId()].name : tuningId()) + ' tuning (change it in Settings).</p>') +
+      '<div class="chmain">' +
+        '<div class="card chvcard"><div class="chdiag" id="cdiag"></div>' +
+          '<div class="chvnav"><button class="btn icon" id="cprev" aria-label="Previous shape">' + ui.icon('back') + '</button>' +
+          '<div class="chvinfo"><b id="cvname"></b><span class="small muted" id="cvnum"></span></div>' +
+          '<button class="btn icon" id="cnext" aria-label="Next shape"><span style="display:inline-flex;transform:scaleX(-1)">' + ui.icon('back') + '</span></button></div>' +
+          '<div class="chvdots" id="cvdots"></div></div>' +
+        '<div class="chright"><div id="cfb"></div><div id="ccheckbox"></div><div class="facts" id="cfacts"></div></div>' +
+      '</div>' +
+      '<div class="grid g2 chextra"><div class="card" id="ccapo"></div><div class="card" id="crel"></div></div>';
+
+    var fb = new PA.Fretboard(el.querySelector('#cfb'), { from: 0, to: 5, tuning: tuningId(), input: false, labels: 'names' });
+    var status = null, checking = false;
+    function cur() { return list[st.vi]; }
+    function paintV() {
+      var v = cur();
+      el.querySelector('#cdiag').innerHTML = ui.chordDiagram(v, { title: '', names: true, size: 210, status: status || undefined, tuning: tuningId() });
+      el.querySelector('#cvname').textContent = v.name || 'Shape';
+      el.querySelector('#cvnum').textContent = 'Shape ' + (st.vi + 1) + ' of ' + list.length + (v.tags && v.tags.length ? ' · ' + v.tags.filter(function (t) { return !/^caged/.test(t); }).join(', ') : '');
+      el.querySelector('#cvdots').innerHTML = list.map(function (_, i) { return '<i' + (i === st.vi ? ' class="on"' : '') + '></i>'; }).join('');
+      var marks = PA.Fretboard.voicingMarks(v, 'chord');
+      if (status) marks.forEach(function (m) { if (typeof m.f === 'number' && status[m.s]) m.cls = status[m.s] === 'ok' ? 'good' : 'bad'; });
+      // mark roots
+      marks.forEach(function (m) { if (typeof m.f === 'number' && !status) { var midi = PA.guitar.noteAt(m.s, m.f, tuningId()); if (((midi - info.rootPc) % 12 + 12) % 12 === 0) m.cls = 'root'; } });
+      var r = PA.Fretboard.rangeFor(marks, 5);
+      if (fb.from !== r.from || fb.to !== r.to) fb.setRange(r.from, r.to);
+      fb.set(marks);
+      paintFacts(v);
+    }
+    function degreeOf(midi) {
+      var semis = ((midi - info.rootPc) % 12 + 12) % 12;
+      for (var i = 0; i < info.intervals.length; i++) if (info.intervals[i] % 12 === semis) return PA.theory.DEGREE_NAMES[info.intervals[i]] || String(info.intervals[i]);
+      return 'bass';
+    }
+    function paintFacts(v) {
+      var tun = PA.guitar.tuning(tuningId()), perStr = [], degs = [];
+      v.frets.forEach(function (f, i) {
+        if (f < 0) { perStr.push('×'); degs.push('×'); return; }
+        var m = tun[i] + f; perStr.push(prettyNote(PA.theory.midiToName(m).replace(/-?\d+$/, ''))); degs.push(degreeOf(m));
+      });
+      var formula = info.intervals.map(function (iv) { return PA.theory.DEGREE_NAMES[iv] || iv; }).join(' ');
+      el.querySelector('#cfacts').innerHTML =
+        fact('Notes in the chord', names.join(' ')) + fact('Formula', formula.replace(/^R/, '1')) +
+        fact('Strings 6 → 1', perStr.join(' ')) + fact('Intervals 6 → 1', degs.join(' ')) +
+        fact('Frets', PA.chordlib.formatFrets(v.frets)) + fact('Fingers', v.frets.map(function (f, i) { return f < 0 ? '×' : f === 0 ? '○' : (v.fingers[i] === 5 ? 'T' : v.fingers[i] || '·'); }).join(' '));
+    }
+    function fact(k, v) { return '<div class="fact"><span>' + ui.esc(k) + '</span><b>' + ui.esc(v) + '</b></div>'; }
+    function step(d) { st.vi = (st.vi + d + list.length) % list.length; status = null; paintV(); if (checking) resetCheck(); }
+    el.querySelector('#cprev').addEventListener('click', function () { step(-1); });
+    el.querySelector('#cnext').addEventListener('click', function () { step(1); });
+    el.querySelector('#cstrum').addEventListener('click', function () { strumV(cur(), 'D'); });
+    el.querySelector('#carp').addEventListener('click', function () {
+      var v = cur(), notes = ui.voicingNotes(v, tuningId()), t = PA.audio.ensure() ? PA.audio.now() + 0.05 : 0, gap = 0.28;
+      notes.forEach(function (n, i) {
+        PA.audio.noteOn(n.midi, 0.75, t + i * gap, { dur: 1.6, key: n.s });
+        self.offs.push((function (h) { return function () { clearTimeout(h); }; })(setTimeout(function () { fb.flash(n.s, v.frets[6 - n.s], 'demo', 260); }, 50 + i * gap * 1000)));
+      });
+      demoFor(notes.length * gap * 1000 + 1800);
+    });
+    // keyboard: arrows browse shapes
+    function onKey(e) { if (e.target && /input|select|textarea/i.test(e.target.tagName)) return; if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1); }
+    document.addEventListener('keydown', onKey);
+    self.offs.push(function () { document.removeEventListener('keydown', onKey); });
+
+    /* ---- Check my chord ---- */
+    var chk = { off: [], timer: null, pending: 0, clean: 0, tries: 0 };
+    var box = el.querySelector('#ccheckbox');
+    function resetCheck() { status = null; chk.pending = 0; paintCheck(null); }
+    function paintCheck(r) {
+      if (!checking) { box.innerHTML = ''; return; }
+      var mic = PA.input.state.mic.status, h = '<div class="card chcheck" aria-live="polite">';
+      if (mic !== 'on') {
+        h += '<p><b>Turn on the microphone</b> so the app can hear your chord.</p><div class="row"><button class="btn primary" id="cmic">' + ui.icon('mic') + 'Turn on microphone</button></div>' +
+          (mic === 'denied' || mic === 'unsupported' ? '<p class="small" style="margin-top:8px">' + ui.esc(PA.input.state.mic.message || '') + '</p>' : '');
+      } else {
+        var v = cur();
+        h += '<div class="row chlisten"><span class="listen"><span class="dotlive"></span>Listening</span><span class="meter"><i id="cmeter"></i></span><span class="grow"></span>' +
+          '<span class="pill">' + chk.clean + ' clean of ' + chk.tries + '</span></div>';
+        if (!r) h += '<p class="chmsg">Hold the shape and strum all the strings once. Let it ring.</p>';
+        else h += '<p class="chmsg ' + (r.ok ? 'ok' : 'bad') + '">' + r.msg + '</p>';
+        h += '<div class="stringfb">' + v.frets.map(function (f, i) {
+          var s = 6 - i, cls = f < 0 ? 'mute' : status ? status[s] || '' : '';
+          var lab = f < 0 ? '×' : prettyNote(PA.theory.midiToName(PA.guitar.tuning(tuningId())[i] + f).replace(/-?\d+$/, ''));
+          return '<span class="' + cls + '" title="String ' + s + '">' + s + ' · ' + lab + '</span>';
+        }).join('') + '</div>';
+      }
+      box.innerHTML = h + '</div>';
+      var mb = box.querySelector('#cmic'); if (mb) mb.addEventListener('click', function () { ui.ensureMic(); });
+    }
+    function evaluate() {
+      var v = cur(), r = PA.input.chordState(v.midis);
+      if (!r || r.muted) return false;
+      if (!r.ready && Date.now() - chk.pending < 650) return false;
+      chk.pending = 0; chk.tries++;
+      var played = [], tun = PA.guitar.tuning(tuningId());
+      v.frets.forEach(function (f, i) { if (f >= 0) played.push(6 - i); });
+      status = {};
+      played.forEach(function (s, k) { status[s] = r.present[k] ? 'ok' : 'bad'; });
+      var msg;
+      if (r.ok) { chk.clean++; msg = 'Clean! Every string rings.'; }
+      else if (!r.level || r.missing.length === played.length) msg = 'I could not hear the chord clearly. Strum all the strings in one motion and let them ring.';
+      else {
+        var bad = played.filter(function (s) { return status[s] === 'bad'; });
+        if (bad.length) msg = (bad.length === 1 ? 'String ' + bad[0] + ' is' : 'Strings ' + bad.join(', ') + ' are') + ' not ringing clearly. Press just behind the fret with your fingertip and keep other fingers off ' + (bad.length === 1 ? 'it.' : 'them.');
+        else msg = 'Almost: the strings ring, but something else is sounding.';
+        if (r.extra && r.extra.length) msg += ' I also hear ' + r.extra.map(function (pc) { return prettyNote(PA.theory.pcName(pc)); }).join(', ') + ', which is not in the chord: check the muted (×) strings and that each finger is on the right fret.';
+      }
+      r.msg = ui.esc(msg);
+      paintV(); paintCheck(r);
+      return true;
+    }
+    function startCheck() {
+      checking = true; chk.clean = 0; chk.tries = 0;
+      el.querySelector('#ccheck').classList.add('on'); el.querySelector('#ccheck').setAttribute('aria-pressed', 'true');
+      ui.ensureMic();
+      chk.off.push(PA.input.onFrame(function (fr) { if (fr && fr.onset) chk.pending = Date.now(); }));
+      chk.off.push(PA.input.onStatus(function () { if (checking) paintCheck(null); }));
+      chk.off.push(PA.input.onLevel(function (rms) { var m = box.querySelector('#cmeter'); if (m) m.style.width = Math.min(100, rms * 300) + '%'; }));
+      chk.timer = setInterval(function () { if (chk.pending && Date.now() - chk.pending >= 280) evaluate(); }, 50);
+      paintCheck(null);
+    }
+    function stopCheck() {
+      checking = false; status = null;
+      chk.off.forEach(function (f) { f(); }); chk.off = []; clearInterval(chk.timer);
+      var b = el.querySelector('#ccheck'); if (b) { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); }
+      paintCheck(null); paintV();
+    }
+    el.querySelector('#ccheck').addEventListener('click', function () { if (checking) stopCheck(); else startCheck(); });
+    self.offs.push(function () { if (checking) { checking = false; chk.off.forEach(function (f) { f(); }); clearInterval(chk.timer); } });
+    self._check = { evaluate: evaluate };
+
+    /* ---- capo helper + related ---- */
+    function paintCapo() {
+      var c = st.capo, shape = PA.chordlib.transposeSymbol(sym, -c);
+      var sv = shape ? PA.chordlib.voicings(shape, { tuning: tuningId(), limit: 1 })[0] : null;
+      var easy = [];
+      for (var k = 1; k <= 9; k++) {
+        var sh = PA.chordlib.transposeSymbol(sym, -k);
+        if (sh && EASY.indexOf(sh) >= 0) easy.push([k, sh]);
+      }
+      var h = '<h3>Capo helper</h3><p class="small muted">A capo raises every open string. Play an easy shape behind it and it sounds higher.</p>' +
+        '<div class="row capoq"><label class="f">Capo on fret<select id="ccsel">' + [1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (k) { return '<option' + (k === c ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></label>' +
+        '<div class="capoans">With capo ' + c + ', play the <b>' + ui.esc(pretty(shape)) + '</b> shape to sound <b>' + ui.esc(pretty(sym)) + '</b>.</div>' +
+        (sv ? '<div class="capodia">' + ui.chordDiagram(sv, { title: pretty(shape), size: 92 }) + '</div>' : '') + '</div>';
+      if (easy.length) h += '<p class="small" style="margin:10px 0 6px"><b>Easy ways to sound ' + ui.esc(pretty(sym)) + ':</b></p><div class="chips">' +
+        easy.slice(0, 4).map(function (e) { return '<button class="chip" data-capo="' + e[0] + '">Capo ' + e[0] + ' · ' + ui.esc(pretty(e[1])) + ' shape</button>'; }).join('') + '</div>';
+      else h += '<p class="small muted" style="margin-top:10px">No open-chord shape gives this chord with a capo; use the barre shapes.</p>';
+      var cc = el.querySelector('#ccapo'); cc.innerHTML = h;
+      cc.querySelector('#ccsel').addEventListener('change', function (e) { st.capo = +e.target.value; paintCapo(); });
+      ui.$$('[data-capo]', cc).forEach(function (b) { b.addEventListener('click', function () { st.capo = +b.getAttribute('data-capo'); paintCapo(); }); });
+    }
+    function paintRelated() {
+      var root = info.root, qs = ['', 'm', '7', 'm7', 'maj7', 'sus2', 'sus4', 'add9', '5', 'dim', 'aug', '6', '9'];
+      var rel = qs.map(function (q) { return root + q; }).filter(function (s) { return s !== sym && PA.theory.parseChord(s); });
+      var key = info.quality === 'm' || info.quality === 'm7' ? root + ' minor' : root + ' major';
+      var fam = [];
+      try { fam = PA.theory.diatonicChords(PA.theory.parseKey(key)).map(function (d) { return { d: d.degree, s: d.symbol }; }); } catch (e) { fam = []; }
+      var h = '<h3>Related chords</h3><p class="small muted" style="margin-bottom:8px">Other ' + ui.esc(pretty(root)) + ' chords</p><div class="chips">' +
+        rel.map(function (s) { return '<button class="chip" data-rel="' + ui.esc(s) + '">' + ui.esc(pretty(s)) + '</button>'; }).join('') + '</div>';
+      if (fam.length) h += '<p class="small muted" style="margin:12px 0 8px">Chords in the key of ' + ui.esc(pretty(key.split(' ')[0]) + ' ' + key.split(' ')[1]) + '</p><div class="chips">' +
+        fam.map(function (f) { return '<button class="chip" data-rel="' + ui.esc(f.s) + '"><span class="muted small">' + ui.esc(f.d) + '</span> ' + ui.esc(pretty(f.s)) + '</button>'; }).join('') + '</div>';
+      var rr = el.querySelector('#crel'); rr.innerHTML = h;
+      ui.$$('[data-rel]', rr).forEach(function (b) { b.addEventListener('click', function () { view().open(b.getAttribute('data-rel')); }); });
+    }
+    paintV(); paintCapo(); paintRelated();
+  }
+
+  /* ------------------------------------------------------------------ chord finder */
+  function finder(box) {
+    box.innerHTML = '<p class="muted chlead">Tap the fretboard to place one finger per string; tap it again to lift it. Use the buttons under the fretboard to play a string open (○) or mute it (×). The app names the chord.</p>' +
+      '<div id="ffb"></div>' +
+      '<div class="fstrings" id="fstr"></div>' +
+      '<div class="fres card"><div class="fdiag" id="fdiag"></div><div class="finfo"><div class="small muted">This chord is</div><div class="bigchord" id="fname">–</div><div class="muted" id="ffull"></div>' +
+      '<div class="chips" id="falt" style="margin-top:8px"></div>' +
+      '<div class="row" style="margin-top:12px"><button class="btn primary" id="fstrum">' + ui.icon('speaker') + 'Strum</button><button class="btn" id="fopen">Open in library</button><button class="btn ghost" id="fclear">' + ui.icon('trash') + 'Clear</button></div></div></div>';
+    var fr = st.finder;
+    var fb = new PA.Fretboard(box.querySelector('#ffb'), { from: 0, to: 12, tuning: tuningId(), input: false, onTap: function (p) {
+      var i = 6 - p.s; fr[i] = fr[i] === p.f ? -1 : p.f; paint();
+    } });
+    var best = null;
+    function paint() {
+      fb.set(fr.map(function (f, i) { return f < 0 ? { s: 6 - i, f: 'x' } : { s: 6 - i, f: f, cls: 'chord' }; }));
+      var tun = PA.guitar.tuning(tuningId());
+      box.querySelector('#fstr').innerHTML = fr.map(function (f, i) {
+        var s = 6 - i, nm = prettyNote(PA.theory.midiToName(tun[i] + Math.max(0, f)).replace(/-?\d+$/, ''));
+        return '<div class="fsc"><span class="small muted">' + s + '</span><button class="btn small' + (f === 0 ? ' on' : '') + '" data-o="' + i + '" aria-label="String ' + s + ' open">○</button>' +
+          '<button class="btn small' + (f < 0 ? ' on' : '') + '" data-x="' + i + '" aria-label="String ' + s + ' muted">×</button><b>' + (f < 0 ? '–' : nm) + '</b></div>';
+      }).join('');
+      ui.$$('[data-o]', box).forEach(function (b) { b.addEventListener('click', function () { fr[+b.getAttribute('data-o')] = 0; paint(); }); });
+      ui.$$('[data-x]', box).forEach(function (b) { b.addEventListener('click', function () { fr[+b.getAttribute('data-x')] = -1; paint(); }); });
+      var n = fr.filter(function (f) { return f >= 0; }).length;
+      var res = n >= 2 ? PA.chordlib.identifyAll(fr.slice(), tuningId()) : [];
+      best = res[0] ? res[0].symbol : null;
+      var v = ui.voicingFromString(PA.chordlib.formatFrets(fr));
+      box.querySelector('#fdiag').innerHTML = v && n ? ui.chordDiagram(v, { names: true, size: 150, tuning: tuningId() }) : '';
+      box.querySelector('#fname').textContent = best ? pretty(best) : n < 2 ? '–' : '?';
+      box.querySelector('#ffull').textContent = best ? res[0].name : n < 2 ? 'Place at least two notes.' : 'Not a chord I know. Notes: ' + fr.map(function (f, i) { return f < 0 ? null : prettyNote(PA.theory.midiToName(tun[i] + f).replace(/-?\d+$/, '')); }).filter(Boolean).join(' ');
+      box.querySelector('#falt').innerHTML = res.slice(1, 4).map(function (r) { return '<span class="pill">or ' + ui.esc(pretty(r.symbol)) + '</span>'; }).join('');
+      box.querySelector('#fopen').disabled = !best;
+      box.querySelector('#fstrum').disabled = !n;
+    }
+    box.querySelector('#fclear').addEventListener('click', function () { for (var i = 0; i < 6; i++) fr[i] = -1; paint(); });
+    box.querySelector('#fstrum').addEventListener('click', function () { strumV({ frets: fr.slice() }, 'D'); });
+    box.querySelector('#fopen').addEventListener('click', function () { if (best) view().open(best); });
+    paint();
+    return function () { };
+  }
+
+  PA.chordsUI = { normalize: normalize, pretty: pretty };
+})();
+
+</script>
 
 <script>/* ui-misc.js */
 /* Keystone Guitar — free play, settings, boot */
