@@ -197,7 +197,7 @@
     if (!ensure()) return;
     var t = Math.max(ctx.currentTime, when || 0);
     var o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = 'triangle'; o.frequency.value = accent ? 1760 : 1175;
+    o.type = 'triangle'; o.frequency.value = accent ? 2637 : 2093; // above the guitar range the mic listens to
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime((vol === undefined ? 0.5 : vol) * (accent ? 1 : 0.6), t + 0.001);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);

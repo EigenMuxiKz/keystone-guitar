@@ -891,3 +891,21 @@ a.toolcard .tic{background:var(--ebony)}
 .fbtall .fb .str{stroke-width:2.4}
 .fbtall .fb .fret{stroke-width:5}
 #tback,#cback{flex:none}
+
+/* song practice (ui-practice) */
+.pr .prhead h2{font-size:19px}
+.prbody{flex:1;overflow:auto;padding:12px max(2vw,12px) 24px;display:flex;flex-direction:column;gap:12px}
+.prbody>*{flex:none}
+.prinfo{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-height:30px}
+.prinfo .small.bad{color:var(--bad);font-weight:650}.prinfo .small.ok{color:var(--ok);font-weight:650}
+.prtab{border:1.5px solid var(--line);border-radius:14px;overflow:hidden;background:var(--bg)}
+.prtab .tabview{cursor:pointer}
+.prlow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center}
+.prlow:not(:has(.prchords)){grid-template-columns:minmax(0,1fr)}
+.prchords{display:flex;gap:10px;align-items:center;background:var(--panel);border-radius:14px;padding:10px 12px}
+.prnext{display:grid;gap:2px;text-align:center;min-width:56px}
+.prnext b{font:700 22px var(--disp);color:var(--mute)}
+.prabout{max-width:80ch}
+.prctl .btn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pr .countin{background:rgba(20,14,10,.35)}
+@media(max-width:760px){.prlow{grid-template-columns:minmax(0,1fr)}.prchords{justify-content:center}}
